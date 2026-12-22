@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "build", "coverage", ".vercel", "vibeguard-tests"]);
+const SKIP_DIRS = new Set(["node_modules", ".next", ".git", "dist", "build", "coverage", ".vercel", "vibeguard-tests", "venv", ".venv", "__pycache__", "vendor"]);
 
 /** Recursively list files (sorted, deterministic). */
 export function walk(root) {

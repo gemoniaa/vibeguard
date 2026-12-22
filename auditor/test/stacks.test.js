@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { walk } from "../src/util.js";
+import { detectStack } from "../src/stack.js";
+import { scanWeb } from "../src/scanners/web.js";
+import { scanServers } from "../src/scanners/servers.js";
+
+function project(t, map) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, body] of Object.entries(map)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), body);
+  }
+  const files = walk(dir);
+  return { stack: detectStack(files), rules: [...scanWeb(dir, files), ...scanServers(dir, files)].map((f) => f.rule).sort() };
+}
+
+test("Express monorepo: stack found, unsafe routes flagged", (t) => {
+  const r = project(t, {
+    "apps/api/package.json": '{"dependencies":{"express":"4","mongodb":"6"}}',
+    "apps/api/server.js": 'app.post("/login", h);\napp.delete("/users/:id", h);\ndb.query(`select * from u where id=${id}`);\n',
+  });
+  assert.deepStrictEqual(r.stack.detected, ["Express", "MongoDB"]);
+  assert.deepStrictEqual(r.rules, ["API-001", "INJ-002", "RATE-001"]);
+});
+
+test("HTML app: XSS and browser password check flagged, escaped output is not", (t) => {
+  const r = project(t, {
+    "a.html": "<script>el.innerHTML = `<b>${user.name}</b>`;\nif (password === expected) go();\nel.innerHTML = `<b>${escapeHtml(x)}</b>`;</script>",
+  });
+  assert.deepStrictEqual(r.rules, ["AUTH-001", "XSS-001"]);
+});
+
+test("Python and server actions", (t) => {
+  const r = project(t, {
+    "requirements.txt": "fastapi\n",
+    "main.py": '@app.post("/items")\ndef add(x): db.execute(f"insert into t values ({x})")\n',
+    "app/actions.js": '"use server";\nexport async function remove(id) { await db.from("t").delete().eq("id", id); }\n',
+  });
+  assert.ok(r.stack.detected.includes("FastAPI"));
+  assert.deepStrictEqual(r.rules, ["API-001", "API-004", "INJ-002"]);
+});
+
+test("clean protected route is not flagged; unsupported language is reported", (t) => {
+  const r = project(t, { "s.js": 'app.post("/items", requireAuth, h);\n', "x.php": "<?php" });
+  assert.deepStrictEqual(r.rules, []);
+  assert.deepStrictEqual(r.stack.not_checked, ["PHP"]);
+});

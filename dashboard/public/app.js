@@ -1,4 +1,21 @@
 // VibeGuard dashboard UI. All dynamic content is built with textContent (never innerHTML).
+import { EXPLAIN, GLOSSARY } from "./explain.js";
+import { addTip } from "./tooltip.js";
+
+const TERM_RE = new RegExp(`\\b(${Object.keys(GLOSSARY).join("|")})\\b`, "i");
+/** Split a title so technical words get their own hover explanation. */
+function withTerms(text) {
+  return text.split(new RegExp(TERM_RE.source, "gi")).map((part) => {
+    const word = Object.keys(GLOSSARY).find((w) => w.toLowerCase() === part.toLowerCase());
+    if (!word) return part;
+    const span = document.createElement("span");
+    span.className = "term";
+    span.textContent = part;
+    addTip(span, [[part, GLOSSARY[word]]]);
+    return span;
+  });
+}
+const plainRows = (x) => [["What it is", x.what], ["Risk", x.risk], ["Fix", x.fix]];
 const $ = (id) => document.getElementById(id);
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -116,15 +133,18 @@ function renderFindings() {
     for (const f of items) {
       const id = `d-${f.id}`;
       const fixed = state.fixedKeys ? !state.fixedKeys.has(key(f)) : null;
+      const info = EXPLAIN[f.rule];
       const detail = h("div", { class: "detail", id, hidden: true },
+        info ? h("div", { class: "plain" }, plainRows(info).map(([l, t]) => h("div", {}, h("strong", { text: `${l}: ` }), t))) : null,
         f.snippet ? h("div", {}, h("div", { class: "lbl", text: "Code" }), h("pre", { text: f.snippet })) : null,
         h("div", {}, h("div", { class: "lbl", text: "How to fix" }), h("div", { text: f.fix })),
         h("div", { class: "lbl", text: `${f.id} · ${f.rule}` }));
       const btn = h("button", { type: "button", "aria-expanded": "false", "aria-controls": id,
         onclick: () => { const open = btn.getAttribute("aria-expanded") === "true"; btn.setAttribute("aria-expanded", String(!open)); detail.hidden = open; } },
         h("span", { class: `sev ${f.severity.toLowerCase()}`, text: f.severity }),
-        h("span", {}, h("span", { class: "ftitle", text: f.title }), h("span", { class: "floc", text: `${f.file}:${f.line}` })),
+        h("span", {}, h("span", { class: "ftitle" }, withTerms(f.title)), h("span", { class: "floc", text: `${f.file}:${f.line}` })),
         fixed === null ? h("span", { class: "chev", text: "›" }) : h("span", { class: fixed ? "fixed-tag" : "manual-tag", text: fixed ? "✓ Fixed" : "Manual" }));
+      if (info) addTip(btn, plainRows(info));
       box.append(h("div", { class: "finding", style: false, data: {} }, btn, detail));
       box.lastChild.style.setProperty("--i", String(Math.min(i++, 12)));
     }

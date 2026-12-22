@@ -1,0 +1,69 @@
+name: VibeGuard Auto-Guard
+
+# Any tech stack. Every push: audit; on serious problems, AI fix and open a PR. Never merges.
+on:
+  push:
+    branches-ignore: ["vibeguard/**"]   # our own branches never re-trigger it
+  pull_request:
+
+concurrency:
+  group: vibeguard-autosecure-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    outputs:
+      serious: ${{ steps.scan.outputs.serious }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - id: scan
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: |
+          node tool/auditor/src/index.js --target "app/$APP_DIR" --out "$RUNNER_TEMP/findings.json"
+          node -e 'const s=require(process.env.RUNNER_TEMP+"/findings.json").summary; const n=s.CRITICAL+s.HIGH; const fs=require("fs"); fs.appendFileSync(process.env.GITHUB_OUTPUT,"serious="+n+"\n"); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`## VibeGuard\n${s.total} findings (CRITICAL ${s.CRITICAL}, HIGH ${s.HIGH}, MEDIUM ${s.MEDIUM})\n`)'
+
+  patch:
+    needs: audit
+    # pull requests (including forks) are audit-only: no write access, no secrets
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && needs.audit.outputs.serious != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Skip if a VibeGuard PR is already open
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("vibeguard/"))] | length')
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" != "0" ]; then echo "A VibeGuard PR is already open. Merge or close it first." >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: steps.open.outputs.count == '0'
+        uses: actions/checkout@v4
+        with: { path: app, persist-credentials: false }
+      - if: steps.open.outputs.count == '0'
+        uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - if: steps.open.outputs.count == '0'
+        uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Fix and open a PR
+        if: steps.open.outputs.count == '0'
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npm install --prefix tool/patcher --no-audit --no-fund
+          node tool/patcher/src/secure.js --dir app --app "$APP_DIR" --repo "$GITHUB_REPOSITORY" --pr

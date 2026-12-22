@@ -1,0 +1,88 @@
+// Repo link -> scan -> AI fix -> pull request. Also used by Auto-Guard in GitHub Actions.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { loadEnv, walk, rel } from "../../auditor/src/util.js";
+import { fixProject, toMarkdown } from "./fix-any.js";
+import { openPullRequest } from "./pr.js";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** Files the fixer changed or added, ready for a commit. Workflow files are never written. */
+export function changedFiles(src, out, appDir = ".") {
+  const files = [];
+  for (const file of walk(out)) {
+    const name = rel(out, file);
+    if (name.startsWith(".github/")) continue;
+    const content = fs.readFileSync(file);
+    const old = path.join(src, name);
+    if (fs.existsSync(old) && fs.readFileSync(old).equals(content)) continue;
+    files.push({ path: appDir === "." ? name : `${appDir}/${name}`, content: content.toString("utf8") });
+  }
+  return files;
+}
+
+export async function securePr({ src, appDir = ".", owner, repo, config, octokit, fetchImpl, log, deps }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-fix-"));
+  try {
+    const target = path.join(src, appDir);
+    const result = await fixProject({ target, out: path.join(work, "out"), config, fetchImpl, log, deps });
+    const files = changedFiles(target, result.out, appDir);
+    let pr = null;
+    if (octokit && files.length) {
+      pr = await openPullRequest({ octokit, owner, repo, files, title: "VibeGuard: security fixes (needs testing)", body: toMarkdown(result).slice(0, 60000) });
+    }
+    return { result, files, pr };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** The token goes through git's environment config, so it is never in the command line or the URL. */
+function clone(repo, token, dest) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  if (token) Object.assign(env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` });
+  const r = spawnSync("git", ["clone", "--quiet", "--depth", "1", `https://github.com/${repo}.git`, dest], { env, encoding: "utf8" });
+  if (r.status !== 0) throw new Error("Could not download the repo. Check the name and your GITHUB_TOKEN.");
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  loadEnv(path.join(repoRoot, ".env"));
+  const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > -1 ? process.argv[i + 1] : null; };
+  const openPr = process.argv.includes("--pr");
+  const token = process.env.GITHUB_TOKEN;
+  // Accept "owner/name" or a pasted GitHub link.
+  const repoName = (arg("repo") || process.env.GITHUB_REPOSITORY || "").replace(/^https?:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "vg-src-"));
+  try {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('Usage: npm run secure -- --repo owner/name [--pr]');
+    if (openPr && !token) throw new Error("GITHUB_TOKEN is missing in .env (needed for --pr).");
+    let src = arg("dir") && path.resolve(arg("dir"));
+    if (!src) { src = path.join(temp, "repo"); console.log(`Downloading ${repoName}`); clone(repoName, token, src); }
+    const appDir = arg("app") || ".";
+    if (appDir.split(/[\\/]/).includes("..") || path.isAbsolute(appDir)) throw new Error("--app must be a folder inside the repo");
+    let octokit = null;
+    if (openPr) {
+      const { Octokit } = await import("@octokit/rest");
+      octokit = new Octokit({ auth: token });
+    }
+    const [owner, repo] = repoName.split("/");
+    const config = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" };
+    const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true });
+    const report = path.join(repoRoot, "data/fix-report.md");
+    fs.mkdirSync(path.dirname(report), { recursive: true });
+    fs.writeFileSync(report, toMarkdown(result));
+    console.log(`\nFixed (needs testing): ${result.fixed.length}\nStill needs you: ${result.left.length}\nFiles changed: ${files.length}`);
+    for (const n of result.notes) console.log(`NOTE: ${n}`);
+    console.log(pr ? `Pull request: ${pr.url}` : openPr ? "No safe changes, so no pull request." : "Preview only. Add --pr to open a pull request.");
+    console.log(`Report: ${report}`);
+  } catch (e) {
+    console.error(`Stopped: ${e.message}`);
+    process.exitCode = 1;
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}

@@ -1,0 +1,58 @@
+import path from "node:path";
+import { read, rel, lineOf, lineText, stripJsComments, finding } from "../util.js";
+
+const JS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".html"]);
+const SKIP = /(^|\/)(tests?|__tests__|vendor|public\/vendor)\/|\.(test|spec|min)\./;
+const ESCAPED = /escape|esc\(|sanitize|DOMPurify|encodeURI/i;
+
+const RULES = [
+  { rule: "XSS-001", cat: "injection", severity: "HIGH", title: "Unescaped data written into HTML (XSS)",
+    re: /\.(?:innerHTML|outerHTML)\s*\+?=\s*`[^`]*\$\{[^`]*`|\.(?:innerHTML|outerHTML)\s*\+?=\s*[^;\n`'"]*["'][^;\n]*\+|insertAdjacentHTML\([^,]+,\s*`[^`]*\$\{[^`]*`/g,
+    ok: ESCAPED, fix: "Use textContent, or escape every value before adding it to HTML." },
+  { rule: "XSS-002", cat: "injection", severity: "HIGH", title: "dangerouslySetInnerHTML without sanitising (XSS)",
+    re: /dangerouslySetInnerHTML=\{\{\s*__html:[^}]*\}/g, ok: /sanitize|DOMPurify|JSON\.stringify/i,
+    fix: "Sanitise with DOMPurify, or render as plain text." },
+  { rule: "INJ-001", cat: "injection", severity: "HIGH", title: "eval / new Function runs text as code",
+    re: /(?<![.\w])eval\s*\(|new\s+Function\s*\(/g, fix: "Remove eval; parse data with JSON.parse." },
+  { rule: "INJ-002", cat: "injection", severity: "CRITICAL", title: "SQL built from variables (SQL injection)",
+    re: /\.(?:query|execute|raw|\$queryRawUnsafe|\$executeRawUnsafe)\(\s*(?:`[^`]*\b(?:select|insert|update|delete)\b[^`]*\$\{|f["'][^"'\n]*\b(?:select|insert|update|delete)\b[^\n]*\{|["'][^"'\n]*\b(?:select|insert|update|delete)\b[^"'\n]*["']\s*[+%])/gi,
+    fix: "Use parameterised queries (placeholders), never string joining." },
+  { rule: "INJ-003", cat: "injection", severity: "CRITICAL", title: "Shell command built from variables (command injection)",
+    re: /\b(?:exec|execSync)\(\s*(?:`[^`]*\$\{|[^,)\n]*\b(?:req|request)\.)|os\.system\(\s*f["']|subprocess\.\w+\([^\n]*shell\s*=\s*True/g,
+    fix: "Pass arguments as a list and do not use a shell." },
+  { rule: "AUTH-001", cat: "access-control-secrets", severity: "CRITICAL", title: "Password checked in the browser (login can be bypassed)",
+    re: /\b\w*(?:pass|pwd|pin)\w*(?:\.value)?(?:\.\w+\(\))*\s*(?:===|!==|==|!=)\s*(?!["']{2})(?:["'`]|\w*(?:expected|correct|real)\w*)|(?:===|!==)\s*(?:expected|correct|real|admin)\w*(?:pass|pwd|pin)\w*/gi,
+    browserOnly: true, fix: "Verify passwords on the server or with your auth provider (e.g. Supabase Auth)." },
+  { rule: "CORS-001", cat: "access-control-secrets", severity: "MEDIUM", title: "CORS allows every website",
+    re: /Access-Control-Allow-Origin["']?\s*[,:]\s*["']\*|\bcors\(\s*\)|allow_origins\s*=\s*\[\s*["']\*/g,
+    fix: "List only your own domains." },
+];
+
+/** Stack-independent code checks: XSS, injection, browser-side auth, CORS. */
+export function scanWeb(root, files) {
+  const out = [];
+  for (const file of files) {
+    const ext = path.extname(file);
+    const r = rel(root, file);
+    if (!(JS.has(ext) || ext === ".py") || SKIP.test(r)) continue;
+    const raw = read(file);
+    if (raw.split("\n").some((l) => l.length > 5000)) continue; // minified bundle
+    const text = ext === ".py" ? raw.replace(/#[^\n]*/g, (m) => " ".repeat(m.length)) : ext === ".html" ? raw : stripJsComments(raw);
+    const browser = ext === ".html" || ext === ".vue" || ext === ".svelte" || /^\s*["']use client["']/m.test(raw);
+
+    for (const rule of RULES) {
+      if (rule.browserOnly && !browser) continue;
+      let count = 0;
+      for (const m of text.matchAll(rule.re)) {
+        const stop = text.indexOf("\n", m.index + m[0].length);
+        const chunk = text.slice(m.index, stop === -1 ? undefined : stop);
+        if (rule.ok?.test(chunk)) continue;
+        const line = lineOf(text, m.index);
+        out.push(finding({ category: rule.cat, rule: rule.rule, severity: rule.severity, title: rule.title,
+          file: r, line, snippet: lineText(raw, line), fix: rule.fix }));
+        if (++count === 5) break; // keep the report readable
+      }
+    }
+  }
+  return out;
+}

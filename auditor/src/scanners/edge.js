@@ -32,7 +32,7 @@ export function scanEdge(root, files) {
   for (const s of sources) for (const h of headersPresent(s.text)) configured.add(h.name);
 
   const anchor = cfg || mw || vercel;
-  const anchorRel = anchor ? rel(root, anchor) : "next.config.mjs";
+  const anchorRel = anchor ? rel(root, anchor) : "(hosting config)";
   const anchorText = anchor ? read(anchor) : "";
   const anchorLine = anchor ? Math.max(1, lineOf(anchorText, anchorText.search(/nextConfig|module\.exports|export default/) )) : 1;
 

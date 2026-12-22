@@ -8,6 +8,11 @@ import { scanApi } from "./scanners/api.js";
 import { scanPayment } from "./scanners/payment.js";
 import { scanEdge } from "./scanners/edge.js";
 import { scanHygiene } from "./scanners/hygiene.js";
+import { scanWeb } from "./scanners/web.js";
+import { scanServers } from "./scanners/servers.js";
+import { scanSaas } from "./scanners/saas.js";
+import { scanDeps } from "./scanners/deps.js";
+import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
 import { checkLiveHeaders } from "./passive/headers.js";
 
@@ -34,6 +39,7 @@ if (!passiveOnly && !fs.existsSync(target)) {
 const ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
 const files = passiveOnly ? [] : walk(target);
 const notes = [];
+const stack = detectStack(files);
 let findings = passiveOnly ? [] : [
   ...scanSecrets(target, files),
   ...scanRls(target, files),
@@ -41,8 +47,17 @@ let findings = passiveOnly ? [] : [
   ...scanPayment(target, files),
   ...scanEdge(target, files),
   ...scanHygiene(target, files),
+  ...scanWeb(target, files),
+  ...scanServers(target, files),
+  ...scanSaas(target, files),
 ];
 let dnsRaw = null;
+
+if (flag("deps") && !passiveOnly) {
+  const d = scanDeps(target, files);
+  findings.push(...d.findings);
+  notes.push(...d.notes);
+}
 
 // Optional passive checks (read-only: DNS lookups and one GET request)
 if (domain) {
@@ -83,6 +98,7 @@ const report = {
   target: passiveOnly ? (domain || url || "passive") : path.basename(target),
   mode: passiveOnly ? "passive" : "code",
   summary: { total: findings.length, ...counts, by_category: byCategory },
+  stack,
   dns: dnsRaw,
   notes,
   findings,
@@ -92,6 +108,8 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true });
 fs.writeFileSync(outFile, JSON.stringify(report, null, 2));
 
 console.log(`\nVibeGuard audit of "${report.target}"\n`);
+if (!passiveOnly) console.log(`Stack: ${stack.detected.join(", ") || "unknown"}\n`);
+if (stack.not_checked.length) notes.push(`NOT checked (no rules yet for): ${stack.not_checked.join(", ")}`);
 for (const f of findings) {
   console.log(`${f.id}  ${f.severity.padEnd(8)} ${f.file}:${f.line}  ${f.title}`);
 }

@@ -1,0 +1,196 @@
+// Plain-English explanations. Written by hand so they are free and always the same.
+export const EXPLAIN = {
+ "AUTH-002": {"what": "Your app trusts a login token without checking it is real.", "risk": "Anyone can pretend to be any user.", "fix": "Verify the token first."},
+ "CRYPTO-001": {"what": "Passwords are scrambled with an old, weak method.", "risk": "Stolen passwords can be cracked quickly.", "fix": "Use bcrypt or argon2."},
+ "TLS-001": {"what": "Your app stopped checking that connections are genuine.", "risk": "Someone in between can read or change data.", "fix": "Turn the check back on."},
+ "REDIR-001": {"what": "A link decides where your site sends people.", "risk": "Scammers can use your site to send users to fake pages.", "fix": "Only allow your own pages."},
+ "SAAS-001": {"what": "The user's request says what plan or role they have.", "risk": "Anyone can get paid features or admin for free.", "fix": "Read it from your database."},
+ "SECRET-005": {"what": "Your secrets file can be uploaded to GitHub.", "risk": "Others could get all your keys.", "fix": "Add .env to .gitignore."},
+ "DEP-001": {"what": "A package your app uses has a known security problem.", "risk": "Attackers already know how to use it.", "fix": "Update the package."},
+ "API-001": {
+  "what": "A part of your app accepts requests without checking who is asking.",
+  "risk": "Strangers can read or change your data.",
+  "fix": "Require a logged-in user first."
+ },
+ "API-002": {
+  "what": "Whatever the user sends is saved straight to the database.",
+  "risk": "Someone can make themselves admin by adding an extra field.",
+  "fix": "Save only the fields you expect."
+ },
+ "API-003": {
+  "what": "A record is opened by its ID without checking who owns it.",
+  "risk": "Changing the number in the link can show another user's data.",
+  "fix": "Check the record belongs to the logged-in user."
+ },
+ "API-004": {
+  "what": "A hidden server function changes data without a login check.",
+  "risk": "Anyone can call it directly.",
+  "fix": "Check the user inside the function."
+ },
+ "AUTH-001": {
+  "what": "The password is checked on the visitor's own device.",
+  "risk": "Anyone can skip the check and get in.",
+  "fix": "Check passwords on the server."
+ },
+ "COOKIE-001": {
+  "what": "Your login cookie is missing safety settings.",
+  "risk": "A login can be stolen or misused.",
+  "fix": "Turn on HttpOnly, Secure and SameSite."
+ },
+ "CORS-001": {
+  "what": "Any website is allowed to talk to your server.",
+  "risk": "Another site may use your server in unwanted ways.",
+  "fix": "Allow only your own website."
+ },
+ "DNS-001": {
+  "what": "Your domain does not say who may send email for it.",
+  "risk": "Scammers can send emails that look like yours.",
+  "fix": "Add an SPF record to your domain."
+ },
+ "DNS-002": {
+  "what": "Your domain does not tell email services to reject fakes.",
+  "risk": "Fake emails in your name may reach people.",
+  "fix": "Add a DMARC record."
+ },
+ "DNS-003": {
+  "what": "Your domain answers are not digitally signed.",
+  "risk": "Visitors could be sent to a fake copy of your site.",
+  "fix": "Turn on DNSSEC where your domain is managed."
+ },
+ "EDGE-001": {
+  "what": "Your site is missing a browser safety instruction.",
+  "risk": "The browser cannot block some common attacks.",
+  "fix": "Add the missing header."
+ },
+ "INJ-001": {
+  "what": "Text is being run as code.",
+  "risk": "An attacker can run their own code in your app.",
+  "fix": "Remove eval and read the data safely."
+ },
+ "INJ-002": {
+  "what": "A database command is built by gluing in user text.",
+  "risk": "Someone can read or delete your whole database.",
+  "fix": "Send user values separately from the command."
+ },
+ "INJ-003": {
+  "what": "A computer command is built from user text.",
+  "risk": "Someone can take control of your server.",
+  "fix": "Never pass user text into a command line."
+ },
+ "LIVE-001": {
+  "what": "Your live website does not send a safety header.",
+  "risk": "Visitors get less protection in their browser.",
+  "fix": "Add the header in your hosting settings."
+ },
+ "LIVE-002": {
+  "what": "Your site does not force a secure (HTTPS) connection.",
+  "risk": "Data can be read on shared Wi-Fi.",
+  "fix": "Redirect all visitors to HTTPS."
+ },
+ "MFA-001": {
+  "what": "Users can log in with only a password.",
+  "risk": "A stolen password is enough to get in.",
+  "fix": "Add a second step such as an app code."
+ },
+ "PAY-001": {
+  "what": "The price comes from the buyer's device.",
+  "risk": "Someone can pay 1 rupee for anything.",
+  "fix": "Work out the price on the server."
+ },
+ "PAY-002": {
+  "what": "The quantity is not checked.",
+  "risk": "Negative or zero amounts can break your totals.",
+  "fix": "Accept only sensible whole numbers."
+ },
+ "PAY-004": {
+  "what": "Payment messages are trusted without proof of the sender.",
+  "risk": "Anyone can fake a successful payment.",
+  "fix": "Verify the payment provider's signature."
+ },
+ "PAY-005": {
+  "what": "The same payment message can be processed twice.",
+  "risk": "An order or credit may be given twice.",
+  "fix": "Remember which messages were already handled."
+ },
+ "RATE-001": {
+  "what": "There is no limit on how often this can be called.",
+  "risk": "Bots can guess passwords or run up your bill.",
+  "fix": "Allow only a few tries per minute."
+ },
+ "RLS-001": {
+  "what": "A database table has no row protection.",
+  "risk": "Anyone with your public key may read or change it.",
+  "fix": "Turn on Row Level Security and add rules."
+ },
+ "RLS-002": {
+  "what": "A database rule lets users reach other people's rows.",
+  "risk": "Private data can leak between users.",
+  "fix": "Limit each user to their own rows."
+ },
+ "RLS-003": {
+  "what": "Users are not restricted in what they write.",
+  "risk": "Someone can create data in another user's name.",
+  "fix": "Add a WITH CHECK rule."
+ },
+ "RLS-004": {
+  "what": "A powerful database function is loosely set up.",
+  "risk": "It can be tricked into doing something else.",
+  "fix": "Fix its search_path."
+ },
+ "RLS-005": {
+  "what": "A database view ignores your row rules.",
+  "risk": "Hidden rows can become visible.",
+  "fix": "Turn on security_invoker."
+ },
+ "RLS-006": {
+  "what": "A file storage folder is open to everyone.",
+  "risk": "Private uploads can be downloaded.",
+  "fix": "Make it private and use temporary links."
+ },
+ "SECRET-001": {
+  "what": "A secret key is visible to every visitor.",
+  "risk": "Others can use your paid services or data.",
+  "fix": "Keep it on the server and make a new key."
+ },
+ "SECRET-002": {
+  "what": "The database master key is used in browser code.",
+  "risk": "Anyone can read and delete everything.",
+  "fix": "Use it only on the server."
+ },
+ "SECRET-003": {
+  "what": "A secret key is written inside your code.",
+  "risk": "Anyone who sees the code can use it.",
+  "fix": "Move it to .env and make a new key."
+ },
+ "SECRET-004": {
+  "what": "The database master key is written in your code.",
+  "risk": "It gives full control of your database.",
+  "fix": "Remove it and create a new key."
+ },
+ "XSS-001": {
+  "what": "User text is added to the page as real code.",
+  "risk": "Someone can steal your users' logins or data.",
+  "fix": "Show it as plain text."
+ },
+ "XSS-002": {
+  "what": "Raw HTML is placed on the page without cleaning.",
+  "risk": "Hidden scripts can run for your visitors.",
+  "fix": "Clean the HTML first."
+ }
+};
+
+export const GLOSSARY = {
+ "XSS": "Someone sneaks their own code into your page.",
+ "SQL injection": "User text changes what your database command does.",
+ "RLS": "Rules that decide which database rows each user can see.",
+ "Row Level Security": "Rules that decide which database rows each user can see.",
+ "CORS": "The setting for which websites may talk to your server.",
+ "IDOR": "Opening someone else's record by changing its ID.",
+ "MFA": "A second login step, like a code from your phone.",
+ "rate limiting": "A cap on how many times something can be tried.",
+ "webhook": "A message another service sends to your app.",
+ "service_role": "The Supabase master key that skips all rules.",
+ "Content-Security-Policy": "A list of where your page may load code from.",
+ "Cookie": "A small note the browser keeps to remember your login.",
+ "idempotency": "Doing the same request twice has no extra effect."
+};

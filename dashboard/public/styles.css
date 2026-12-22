@@ -220,3 +220,10 @@ input::placeholder { color: #51615c; }
 #cf-apply-card { padding: 18px; }
 #cf-apply-card .btn { margin: 0 8px 10px 0; }
 #cf-apply-card .code { white-space: pre-wrap; }
+
+.tip { position: fixed; z-index: 50; width: min(340px, calc(100vw - 16px)); padding: 12px 14px; border-radius: 12px; background: #111a18; border: 1px solid var(--accent); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); font-size: 13.5px; line-height: 1.45; pointer-events: none; }
+.tip[hidden] { display: none; }
+.tip p { margin: 0 0 6px; }
+.tip p:last-child { margin: 0; }
+.term { border-bottom: 1px dotted var(--accent); cursor: help; }
+.plain { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }

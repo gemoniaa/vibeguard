@@ -23,6 +23,8 @@ const cloneDir = path.join(dataDir, "work", "repo");
 
 const CATEGORIES = [
   { id: "access-control-secrets", label: "Access Control & Secrets" },
+  { id: "injection", label: "Injection & XSS" },
+  { id: "dependencies", label: "Old or Unsafe Packages" },
   { id: "payment-logic", label: "Payment Logic" },
   { id: "rate-limit-ddos", label: "Rate Limit / DDoS" },
   { id: "anti-phishing-hygiene", label: "Anti-Phishing / DNS Hygiene" },
