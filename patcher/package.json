@@ -1,0 +1,22 @@
+{
+  "name": "vibeguard-patcher",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "patch": "node src/index.js --target ../demo-app",
+    "patch:ai": "node src/index.js --target ../demo-app --ai",
+    "test": "node --test test/patcher.test.js test/agent.test.js test/agents.test.js test/github.test.js test/prfiles.test.js test/cloudflare.test.js",
+    "github:check": "node src/github-check.js",
+    "agent:status": "node agents/status.js",
+    "test:loop": "node test/loop.integration.js",
+    "test:agents": "node test/agents.integration.js"
+  },
+  "dependencies": {
+    "@octokit/rest": "^21.0.0",
+    "zod": "^3.23.8"
+  }
+}

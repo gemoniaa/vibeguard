@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# builds
+.next/
+out/
+build/
+dist/
+coverage/
+
+# logs / OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# vercel
+.vercel
+
+# generated audit output (keep folder)
+data/*.json
+!data/.gitkeep
+
+# patcher output
+data/work/
+data/patches/
+data/*.md

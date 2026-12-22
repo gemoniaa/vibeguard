@@ -1,0 +1,101 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { walk, loadEnv } from "./util.js";
+import { scanSecrets } from "./scanners/secrets.js";
+import { scanRls } from "./scanners/rls.js";
+import { scanApi } from "./scanners/api.js";
+import { scanPayment } from "./scanners/payment.js";
+import { scanEdge } from "./scanners/edge.js";
+import { scanHygiene } from "./scanners/hygiene.js";
+import { checkDomainDns } from "./passive/dns.js";
+import { checkLiveHeaders } from "./passive/headers.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+loadEnv(path.resolve(here, "../../.env"));
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : fallback;
+}
+const flag = (name) => process.argv.includes(`--${name}`);
+
+const target = path.resolve(arg("target", "../demo-app"));
+const outFile = path.resolve(arg("out", "../data/findings.json"));
+const domain = arg("domain", flag("domain") ? process.env.TARGET_DOMAIN : null);
+const url = arg("url", null);
+const passiveOnly = flag("passive-only"); // URL/domain checks only, no code scanning
+
+if (!passiveOnly && !fs.existsSync(target)) {
+  console.error(`Target not found: ${target}`);
+  process.exit(1);
+}
+
+const ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+const files = passiveOnly ? [] : walk(target);
+const notes = [];
+let findings = passiveOnly ? [] : [
+  ...scanSecrets(target, files),
+  ...scanRls(target, files),
+  ...scanApi(target, files),
+  ...scanPayment(target, files),
+  ...scanEdge(target, files),
+  ...scanHygiene(target, files),
+];
+let dnsRaw = null;
+
+// Optional passive checks (read-only: DNS lookups and one GET request)
+if (domain) {
+  try {
+    const r = await checkDomainDns(domain);
+    findings.push(...r.findings);
+    dnsRaw = { domain, ...r.raw };
+  } catch (e) {
+    notes.push(`DNS check skipped for ${domain}: ${e.code || e.message}`);
+  }
+}
+if (url) {
+  try {
+    findings.push(...(await checkLiveHeaders(url)));
+  } catch (e) {
+    notes.push(`Live header check skipped for ${url}: ${e.message}`);
+  }
+}
+
+findings = findings
+  .sort((a, b) =>
+    ORDER[a.severity] - ORDER[b.severity] ||
+    a.file.localeCompare(b.file) ||
+    a.line - b.line ||
+    a.rule.localeCompare(b.rule) ||
+    a.title.localeCompare(b.title))
+  .map((f, i) => ({ id: `VG-${String(i + 1).padStart(3, "0")}`, ...f }));
+
+const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+const byCategory = {};
+for (const f of findings) {
+  counts[f.severity]++;
+  byCategory[f.category] = (byCategory[f.category] || 0) + 1;
+}
+
+const report = {
+  generated_at: new Date().toISOString(),
+  target: passiveOnly ? (domain || url || "passive") : path.basename(target),
+  mode: passiveOnly ? "passive" : "code",
+  summary: { total: findings.length, ...counts, by_category: byCategory },
+  dns: dnsRaw,
+  notes,
+  findings,
+};
+
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.writeFileSync(outFile, JSON.stringify(report, null, 2));
+
+console.log(`\nVibeGuard audit of "${report.target}"\n`);
+for (const f of findings) {
+  console.log(`${f.id}  ${f.severity.padEnd(8)} ${f.file}:${f.line}  ${f.title}`);
+}
+for (const n of notes) console.log(`\nNOTE: ${n}`);
+console.log(`\nTotal: ${report.summary.total}  (CRITICAL ${counts.CRITICAL}, HIGH ${counts.HIGH}, MEDIUM ${counts.MEDIUM})`);
+console.log("By category: " + Object.entries(byCategory).map(([k, v]) => `${k}=${v}`).join(", "));
+console.log(`Saved: ${path.relative(process.cwd(), outFile)}\n`);

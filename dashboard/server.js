@@ -1,0 +1,286 @@
+// VibeGuard dashboard server. No dependencies. Listens on 127.0.0.1 only.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { loadEnv } from "../auditor/src/util.js";
+import { checkGithub } from "../patcher/src/github.js";
+import { previewCloudflare, applyPlan, describePlan } from "../patcher/src/cloudflare.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, "..");
+loadEnv(path.join(repoRoot, ".env"));
+
+const PORT = Number(process.env.DASHBOARD_PORT || 4173);
+const HOST = "127.0.0.1";
+const dataDir = path.join(repoRoot, "data");
+const patchesDir = path.join(dataDir, "patches");
+const pub = path.join(here, "public");
+const auditorIndex = path.join(repoRoot, "auditor/src/index.js");
+const patcherDir = path.join(repoRoot, "patcher");
+const cloneDir = path.join(dataDir, "work", "repo");
+
+const CATEGORIES = [
+  { id: "access-control-secrets", label: "Access Control & Secrets" },
+  { id: "payment-logic", label: "Payment Logic" },
+  { id: "rate-limit-ddos", label: "Rate Limit / DDoS" },
+  { id: "anti-phishing-hygiene", label: "Anti-Phishing / DNS Hygiene" },
+];
+const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml" };
+const RE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const RE_DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,}$/;
+
+let busy = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+
+function secure(res) {
+  res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
+}
+function sendJson(res, code, obj) {
+  res.writeHead(code, { "content-type": "application/json" });
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let b = "";
+    req.on("data", (c) => { b += c; if (b.length > 10000) { reject(new Error("Body too large")); req.destroy(); } });
+    req.on("end", () => { try { resolve(b ? JSON.parse(b) : {}); } catch { reject(new Error("Invalid JSON")); } });
+  });
+}
+
+// ---------- input validation ----------
+function cleanInput(raw) {
+  const o = { mode: "demo", repo: "", appDir: ".", domain: "", url: "", ai: false, openPr: false };
+  const mode = String(raw.mode || "demo");
+  if (!["demo", "repo", "passive"].includes(mode)) throw new Error("Invalid mode");
+  o.mode = mode;
+  if (raw.repo) {
+    o.repo = String(raw.repo).trim();
+    if (!RE_REPO.test(o.repo)) throw new Error("Repository must look like owner/repo");
+  }
+  if (raw.appDir) {
+    const d = String(raw.appDir).trim().replace(/\\/g, "/").replace(/^\.?\//, "") || ".";
+    if (d.split("/").includes("..") || path.isAbsolute(d) || !/^[\w./@-]+$/.test(d)) throw new Error("Invalid app folder");
+    o.appDir = d;
+  }
+  if (raw.domain) {
+    o.domain = String(raw.domain).trim().toLowerCase();
+    if (!RE_DOMAIN.test(o.domain)) throw new Error("Domain must look like example.com");
+  }
+  if (raw.url) {
+    let u;
+    try { u = new URL(String(raw.url).trim()); } catch { throw new Error("Invalid URL"); }
+    if (!["http:", "https:"].includes(u.protocol)) throw new Error("URL must start with http:// or https://");
+    o.url = u.href;
+  }
+  o.ai = raw.ai === true;
+  o.openPr = raw.openPr === true;
+  if (mode === "repo" && !o.repo) throw new Error("Enter a repository (owner/repo)");
+  if (mode === "passive" && !o.domain && !o.url) throw new Error("Enter a domain or URL");
+  return o;
+}
+
+// ---------- process helper ----------
+let child = null;
+function run(cmd, args, { cwd, env, onLine } = {}) {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, shell: false });
+    child = p;
+    let out = "";
+    let buf = "";
+    const feed = (d) => {
+      out += d;
+      buf += d;
+      let i;
+      while ((i = buf.indexOf("\n")) > -1) { onLine?.(buf.slice(0, i).replace(/\r$/, "")); buf = buf.slice(i + 1); }
+    };
+    p.stdout.on("data", (d) => feed(d.toString()));
+    p.stderr.on("data", (d) => feed(d.toString()));
+    p.on("error", (e) => resolve({ code: 1, out: String(e.message) }));
+    p.on("close", (code) => { if (buf) onLine?.(buf); child = null; resolve({ code, out }); });
+  });
+}
+
+// ---------- ownership gate ----------
+async function resolveTarget(o, emit, { clone }) {
+  if (o.mode === "demo") {
+    emit({ type: "gate", status: "ok", text: "Demo Mode: bundled demo-app (safe to audit and patch)" });
+    return path.join(repoRoot, "demo-app");
+  }
+  if (o.mode === "passive") {
+    emit({ type: "gate", status: "ok", text: "URL-only mode: passive read-only checks (no code audit, no PRs)" });
+    return null;
+  }
+  const token = process.env.GITHUB_TOKEN;
+  if (!token || token.startsWith("your-")) throw new Error("Connect GitHub first: set GITHUB_TOKEN in the root .env file");
+  const appDir = path.join(cloneDir, o.appDir);
+  if (!clone) {
+    if (!fs.existsSync(appDir)) throw new Error("Run an audit on this repo first");
+    return appDir;
+  }
+  emit({ type: "gate", status: "running", text: `Checking your access to ${o.repo}...` });
+  const r = await fetch(`${(process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/$/, "")}/repos/${o.repo}`, {
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "vibeguard" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!r.ok) throw new Error(`GitHub says no (${r.status}). Check the repo name and token`);
+  const info = await r.json();
+  if (!info.permissions?.push) throw new Error("Ownership gate: your token needs write (push) access to this repo");
+  emit({ type: "gate", status: "ok", text: `Verified: you have write access to ${o.repo}` });
+  fs.rmSync(cloneDir, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(cloneDir), { recursive: true });
+  const header = "AUTHORIZATION: basic " + Buffer.from(`x-access-token:${token}`).toString("base64");
+  const c = await run("git", ["clone", "--depth", "1", `https://github.com/${o.repo}.git`, cloneDir], {
+    env: { GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: header },
+  });
+  if (c.code !== 0) throw new Error("git clone failed. Is Git installed and is the repo reachable?");
+  if (!fs.existsSync(appDir)) throw new Error(`Folder "${o.appDir}" not found in the repo`);
+  emit({ type: "log", line: `Cloned ${o.repo} (read-only snapshot)` });
+  return appDir;
+}
+
+// ---------- jobs ----------
+async function auditJob(o, emit) {
+  const dir = await resolveTarget(o, emit, { clone: true });
+  const args = [auditorIndex, "--out", path.join(dataDir, "findings.json")];
+  if (dir) args.push("--target", dir); else args.push("--passive-only");
+  if (o.domain) args.push("--domain", o.domain);
+  if (o.url) args.push("--url", o.url);
+  const result = await run(process.execPath, args, { cwd: path.join(repoRoot, "auditor"), onLine: (line) => emit({ type: "log", line }) });
+  if (result.code !== 0) throw new Error("Auditor failed. See the log tab");
+  const report = readJson(path.join(dataDir, "findings.json"));
+  const passive = !dir;
+  for (const cat of CATEGORIES) {
+    const skipped = passive && cat.id !== "anti-phishing-hygiene" && cat.id !== "rate-limit-ddos";
+    emit({ type: "category", id: cat.id, status: "running" });
+    await sleep(520);
+    const list = report.findings.filter((f) => f.category === cat.id);
+    emit({ type: "category", id: cat.id, status: skipped ? "skipped" : "done", count: list.length, critical: list.filter((f) => f.severity === "CRITICAL").length });
+  }
+  emit({ type: "report", report });
+}
+
+async function patchJob(o, emit) {
+  if (o.mode === "passive") throw new Error("Patching needs a connected repo or Demo Mode");
+  if (!readJson(path.join(dataDir, "findings.json"))) throw new Error("Run an audit first");
+  const dir = await resolveTarget(o, emit, { clone: false });
+  const args = [path.join(patcherDir, "src/index.js"), "--target", dir];
+  if (o.ai) args.push("--ai");
+  if (o.openPr) {
+    if (o.mode === "demo") emit({ type: "log", line: "Note: set GITHUB_OWNER and GITHUB_REPO in .env to open a PR for the demo" });
+    args.push("--open-pr");
+  }
+  const env = o.mode === "repo" ? { GITHUB_OWNER: o.repo.split("/")[0], GITHUB_REPO: o.repo.split("/")[1], APP_DIR_IN_REPO: o.appDir } : {};
+  const res = await run(process.execPath, args, {
+    cwd: patcherDir, env,
+    onLine: (line) => {
+      emit({ type: "log", line });
+      let m = line.match(/^\s+((?:SEC|SMOKE): .+?)\s{2,}(PASS|FAIL|-)\s+(PASS|FAIL|-)\s*$/);
+      if (m) emit({ type: "test", name: m[1], before: m[2], after: m[3] });
+      m = line.match(/GATE: (PASSED|BLOCKED)/);
+      if (m) emit({ type: "gate-result", passed: m[1] === "PASSED" });
+      m = line.match(/PR opened: (https:\/\/github\.com\/\S+)/);
+      if (m) emit({ type: "pr", url: m[1] });
+    },
+  });
+  emit({ type: "patch-report", report: readJson(path.join(dataDir, "patch-report.json")), patches: listPatches(), exit: res.code });
+}
+
+function listPatches() {
+  try { return fs.readdirSync(patchesDir).filter((f) => /^[\w.-]+$/.test(f)); } catch { return []; }
+}
+
+// ---------- http ----------
+const server = http.createServer(async (req, res) => {
+  secure(res);
+  const host = (req.headers.host || "").toLowerCase();
+  if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) { res.writeHead(403); return res.end("Forbidden host"); }
+  const url = new URL(req.url, `http://${host}`);
+
+  try {
+    if (req.method === "GET" && url.pathname === "/api/state") {
+      const t = process.env.GITHUB_TOKEN;
+      return sendJson(res, 200, {
+        report: readJson(path.join(dataDir, "findings.json")),
+        patch: readJson(path.join(dataDir, "patch-report.json")),
+        patches: listPatches(),
+        categories: CATEGORIES,
+        config: { gemini: !!process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.startsWith("your-"), github: !!t && !t.startsWith("your-") },
+      });
+    }
+    if (req.method === "GET" && url.pathname.startsWith("/api/patches/")) {
+      const name = decodeURIComponent(url.pathname.slice("/api/patches/".length));
+      if (!listPatches().includes(name)) return sendJson(res, 404, { error: "Not found" });
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      return res.end(fs.readFileSync(path.join(patchesDir, name)));
+    }
+    if (req.method === "POST" && (url.pathname === "/api/cloudflare/preview" || url.pathname === "/api/cloudflare/apply")) {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      const cfg = { token: process.env.CLOUDFLARE_API_TOKEN, zoneId: process.env.CLOUDFLARE_ZONE_ID };
+      try {
+        const body = await readBody(req);
+        const plan = await previewCloudflare(cfg);
+        if (url.pathname.endsWith("preview")) return sendJson(res, 200, { id: plan.id, lines: describePlan(plan), canApply: plan.phases.some((p) => !p.blocked && p.add.length) });
+        // apply only what the person saw: if anything changed since the preview, stop
+        if (body?.id !== plan.id) return sendJson(res, 409, { error: "Rules changed since the preview. Preview again." });
+        return sendJson(res, 200, { lines: await applyPlan({ ...cfg, plan }) });
+      } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
+    if (req.method === "POST" && url.pathname === "/api/github/check") {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      let repo;
+      try { repo = String((await readBody(req))?.repo || "").trim(); } catch { return sendJson(res, 400, { error: "Bad request" }); }
+      if (!RE_REPO.test(repo)) return sendJson(res, 400, { error: "Repository must look like owner/repo" });
+      return sendJson(res, 200, await checkGithub({ token: process.env.GITHUB_TOKEN, repo }));
+    }
+    if (req.method === "POST" && (url.pathname === "/api/audit" || url.pathname === "/api/patch")) {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      if (busy) return sendJson(res, 409, { error: "A job is already running" });
+      let o;
+      try { o = cleanInput(await readBody(req)); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+
+      busy = true;
+      res.writeHead(200, { "content-type": "text/event-stream", connection: "keep-alive" });
+      const emit = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+      res.on("close", () => { child?.kill(); });
+      try {
+        await (url.pathname === "/api/audit" ? auditJob : patchJob)(o, emit);
+        emit({ type: "end", ok: true });
+      } catch (e) {
+        emit({ type: "error", message: e.message });
+        emit({ type: "end", ok: false });
+      } finally {
+        busy = false;
+        res.end();
+      }
+      return;
+    }
+    if (req.method === "GET") {
+      const name = url.pathname === "/" ? "index.html" : path.basename(url.pathname);
+      const file = path.join(pub, name);
+      if (MIME[path.extname(name)] && fs.existsSync(file)) {
+        res.writeHead(200, { "content-type": MIME[path.extname(name)] });
+        return res.end(fs.readFileSync(file));
+      }
+    }
+    res.writeHead(404); res.end("Not found");
+  } catch (e) {
+    if (!res.headersSent) sendJson(res, 500, { error: "Server error" }); else res.end();
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`\nVibeGuard dashboard running:  http://localhost:${PORT}\n(only reachable from this computer; press Ctrl+C to stop)\n`);
+});

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>VibeGuard</title>
+  <meta name="description" content="Audit, patch and verify AI-built Next.js + Supabase apps.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l11 4v8c0 7-4.7 12.3-11 14C9.700 27.300 5 22 5 15V7z' fill='%2341e0a8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="bg" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 3l11 4v8c0 7-4.7 12.3-11 14C9.700 27.300 5 22 5 15V7z" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round"/><path d="M11 16l4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>VibeGuard</span>
+    </div>
+    <div class="top-right">
+      <span class="local">local only</span>
+      <span id="status" class="pill" data-state="idle">Idle</span>
+    </div>
+  </header>
+
+  <main id="main" class="layout">
+    <aside class="side">
+      <section class="glass connect" aria-labelledby="h-connect">
+        <h2 id="h-connect">Connect</h2>
+        <button id="demo" class="demo" type="button" aria-pressed="false">
+          <span class="demo-title">Demo Mode</span>
+          <span class="demo-sub">One click: audit the bundled vulnerable invoice app</span>
+        </button>
+        <div class="or"><span>or your own project</span></div>
+        <label>GitHub repo <input id="repo" placeholder="owner/repo" autocomplete="off" spellcheck="false"></label>
+        <button id="gh-test" class="btn ghost" type="button">Test GitHub connection</button>
+        <ul id="gh-result" class="gh-result" aria-live="polite"></ul>
+        <label>App folder in repo <input id="appdir" placeholder="." autocomplete="off" spellcheck="false"></label>
+        <label>Domain <small>email DNS: SPF, DKIM, DMARC</small><input id="domain" placeholder="example.com" autocomplete="off" spellcheck="false"></label>
+        <label>Live URL <small>security headers</small><input id="url" placeholder="https://example.com" autocomplete="off" spellcheck="false"></label>
+        <p class="gate" id="gate-note">Full code audits and PRs need a repo you can push to. A URL or domain alone runs read-only checks.</p>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+        <button id="run-audit" class="btn primary" type="button">Run Audit</button>
+      </section>
+
+      <section class="glass score" aria-labelledby="h-score">
+        <h2 id="h-score">Security score</h2>
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="52"/>
+            <circle id="ring" class="ring-fg" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/>
+          </svg>
+          <div class="ring-num"><span id="score">--</span><small id="grade">no audit yet</small></div>
+        </div>
+        <ul class="counts">
+          <li><span class="dot critical"></span><b id="c-critical">0</b> Critical</li>
+          <li><span class="dot high"></span><b id="c-high">0</b> High</li>
+          <li><span class="dot medium"></span><b id="c-medium">0</b> Medium</li>
+        </ul>
+      </section>
+    </aside>
+
+    <section class="content">
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button role="tab" id="t-audit" aria-controls="p-audit" aria-selected="true">Audit</button>
+        <button role="tab" id="t-patch" aria-controls="p-patch" aria-selected="false" tabindex="-1">Patch &amp; Verify</button>
+        <button role="tab" id="t-edge" aria-controls="p-edge" aria-selected="false" tabindex="-1">Edge &amp; DNS</button>
+        <button role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">Live log</button>
+      </div>
+
+      <div id="p-audit" role="tabpanel" aria-labelledby="t-audit">
+        <div class="glass steps" id="steps" aria-live="polite"></div>
+        <div class="filters" id="filters" role="group" aria-label="Filter by severity"></div>
+        <div id="findings" class="findings"></div>
+      </div>
+
+      <div id="p-patch" role="tabpanel" aria-labelledby="t-patch" hidden>
+        <div class="glass patch-head">
+          <div>
+            <h2>Auto-Patch &amp; Verify</h2>
+            <p>Generates fixes in a copy, runs the security regression tests before and after, and only then allows a pull request.</p>
+          </div>
+          <div class="patch-actions">
+            <label class="check"><input type="checkbox" id="opt-ai"> Use Gemini AI <small id="ai-hint"></small></label>
+            <label class="check"><input type="checkbox" id="opt-pr"> Open GitHub PR <small id="pr-hint"></small></label>
+            <button id="run-patch" class="btn primary" type="button">Auto-Patch &amp; Verify</button>
+          </div>
+        </div>
+        <div id="gate-banner" class="banner" hidden></div>
+        <div class="glass tests" id="tests-card" hidden>
+          <h3>Regression tests</h3>
+          <div class="tests-head"><span>Test</span><span>Before</span><span>After</span></div>
+          <div id="tests"></div>
+        </div>
+        <div id="diffs" class="diffs"></div>
+        <p id="patch-empty" class="empty">Run an audit, then press Auto-Patch &amp; Verify.</p>
+      </div>
+
+      <div id="p-edge" role="tabpanel" aria-labelledby="t-edge" hidden>
+        <div class="glass" id="cf-apply-card">
+          <h3>One-click Cloudflare apply</h3>
+          <p class="empty">Preview first. Nothing changes until you press Apply. Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID in .env.</p>
+          <button id="cf-preview" class="btn" type="button">Preview changes</button>
+          <button id="cf-apply" class="btn primary" type="button" disabled>Apply to Cloudflare</button>
+          <pre id="cf-out" class="code" aria-live="polite" hidden></pre>
+        </div>
+        <div class="glass" id="dns-card"></div>
+        <div class="glass" id="cf-card"></div>
+        <div class="glass" id="check-card"></div>
+      </div>
+
+      <div id="p-log" role="tabpanel" aria-labelledby="t-log" hidden>
+        <pre id="log" class="log" tabindex="0">Nothing yet.</pre>
+      </div>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

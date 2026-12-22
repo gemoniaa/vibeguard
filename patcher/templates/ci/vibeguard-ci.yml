@@ -1,0 +1,23 @@
+name: VibeGuard Security CI
+
+# Permanent guardrail: fails the build if an auth, role, price or
+# quantity regression is ever reintroduced.
+on:
+  push:
+  pull_request:
+
+jobs:
+  security-regression:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: __APP_DIR__
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run VibeGuard security regression tests
+        run: node vibeguard-tests/run.mjs

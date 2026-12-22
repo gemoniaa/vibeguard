@@ -1,0 +1,26 @@
+{
+  "name": "vibeguard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Autonomous security auditing, hardening and auto-patching for AI-built Next.js + Supabase apps",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "npm --prefix patcher install",
+    "audit": "npm --prefix auditor run audit",
+    "patch": "npm --prefix patcher run patch",
+    "patch:ai": "npm --prefix patcher run patch:ai",
+    "demo": "npm run audit && npm run patch",
+    "dashboard": "npm --prefix dashboard start",
+    "test": "npm --prefix auditor test && npm --prefix patcher test",
+    "reset": "node scripts/reset.mjs",
+    "github:check": "npm --prefix patcher run github:check --",
+    "cloudflare": "node patcher/src/cloudflare-cli.js preview",
+    "cloudflare:apply": "node patcher/src/cloudflare-cli.js apply",
+    "cloudflare:remove": "node patcher/src/cloudflare-cli.js remove",
+    "agents": "npm --prefix patcher run agent:status",
+    "test:agents": "npm --prefix patcher run test:agents",
+    "test:loop": "npm --prefix patcher run test:loop"
+  }
+}
