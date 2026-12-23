@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadEnv, walk, rel } from "../../auditor/src/util.js";
-import { fixProject, toMarkdown } from "./fix-any.js";
+import { fixProject, toMarkdown, aiConfig } from "./fix-any.js";
 import { openPullRequest } from "./pr.js";
 import { checkDomainDns } from "../../auditor/src/passive/dns.js";
 import { checkLiveHeaders } from "../../auditor/src/passive/headers.js";
@@ -76,7 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repoName = (arg("repo") || process.env.GITHUB_REPOSITORY || "").replace(/^https?:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "vg-src-"));
   try {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('Usage: npm run secure -- --repo owner/name [--url https://your.site] [--domain your.site] [--pr]');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('Usage: npm run secure -- --repo owner/name [--url https://your.site] [--domain your.site] [--agent ollama] [--pr]');
     if (openPr && !token) throw new Error("GITHUB_TOKEN is missing in .env (needed for --pr).");
     let src = arg("dir") && path.resolve(arg("dir"));
     if (!src) { src = path.join(temp, "repo"); console.log(`Downloading ${repoName}`); clone(repoName, token, src); }
@@ -88,7 +88,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       octokit = new Octokit({ auth: token });
     }
     const [owner, repo] = repoName.split("/");
-    const config = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" };
+    const config = aiConfig(arg("agent"));
     const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true, url: arg("url"), domain: arg("domain") });
     const report = path.join(repoRoot, "data/fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });

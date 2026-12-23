@@ -3,7 +3,7 @@ import assert from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fixProject, applyEdits } from "../src/fix-any.js";
+import { fixProject, applyEdits, aiConfig } from "../src/fix-any.js";
 
 const PAGE = "<script>\nel.innerHTML = `<b>${name}</b>`;\n</script>\n";
 const reply = (edits) => async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(edits) }] } }] }) });
@@ -51,4 +51,14 @@ test("security headers are added without AI, and an existing vercel.json is kept
   fs.writeFileSync(path.join(o.target, "vercel.json"), "{}");
   await fixProject({ ...o, fetchImpl: reply([]) });
   assert.strictEqual(fs.readFileSync(path.join(o.out, "vercel.json"), "utf8"), "{}");
+});
+
+test("Ollama can do the fix, on this computer only", async (t) => {
+  const o = setup(t);
+  let url;
+  const fetchImpl = async (u) => { url = u; return { ok: true, json: async () => ({ response: '[{"find":"${name}","replace":"${escapeHtml(name)}"}]' }) }; };
+  const r = await fixProject({ ...o, config: aiConfig("ollama"), fetchImpl });
+  assert.ok(r.fixed.some((f) => f.rule === "XSS-001"));
+  assert.match(url, /127\.0\.0\.1:11434\/api\/generate/);
+  assert.throws(() => aiConfig("other"), /gemini/);
 });

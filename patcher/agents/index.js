@@ -8,7 +8,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const AGENT_NAMES = ["gemini", "ollama", "teammate"];
 
 function geminiAgent() {
-  const config = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-2.5-flash" };
+  const config = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" };
   return {
     name: "gemini",
     label: `Gemini ${config.model}`,
