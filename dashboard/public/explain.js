@@ -1,5 +1,8 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "HOOK-001": {"what": "Anyone can send your app a fake message, such as 'payment done'.", "risk": "People can get things without paying.", "fix": "Check the sender's signature."},
+ "DATA-001": {"what": "Data from outside is opened in an unsafe way.", "risk": "It can secretly run commands on your server.", "fix": "Use a safe format like JSON."},
+ "SRI-001": {"what": "Your site loads a script from another company without checking it.", "risk": "If that file is changed, your visitors are attacked.", "fix": "Add the integrity check."},
  "ERR-002": {"what": "If something fails here, nothing catches it.", "risk": "The app can crash or show internal details.", "fix": "Catch the error and show a simple message."},
  "ERR-003": {"what": "Developer debug mode is on.", "risk": "Visitors can see your code and may run commands.", "fix": "Turn debug off."},
  "PAGE-001": {"what": "Your site has no page for when something breaks.", "risk": "Users see a blank or confusing screen.", "fix": "Add a simple error page."},
