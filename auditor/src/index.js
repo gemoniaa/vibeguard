@@ -21,6 +21,7 @@ import { scanLogin } from "./scanners/login.js";
 import { scanDesign } from "./scanners/design.js";
 import { scanLogs } from "./scanners/logs.js";
 import { scanExtras } from "./scanners/extras.js";
+import { scanTemplates } from "./scanners/templates.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -68,6 +69,7 @@ let findings = passiveOnly ? [] : [
   ...scanLogin(target, files),
   ...scanLogs(target, files),
   ...scanExtras(target, files),
+  ...scanTemplates(target, files),
 ];
 let dnsRaw = null;
 
@@ -109,6 +111,10 @@ if (url) {
     notes.push(`Live header check skipped for ${url}: ${e.message}`);
   }
 }
+
+// Code-pattern findings inside minified library files are noise. Secrets are still reported.
+const minified = new Set(files.filter((f) => /\.(js|css)$/.test(f) && (/\.min\./.test(f) || fs.readFileSync(f, "utf8").split("\n", 3).some((l) => l.length > 2000))).map((f) => path.relative(target, f).split(path.sep).join("/")));
+findings = findings.filter((f) => !minified.has(f.file) || !["injection", "error-handling"].includes(f.category));
 
 findings = findings
   .sort((a, b) =>

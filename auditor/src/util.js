@@ -18,7 +18,12 @@ export function walk(root) {
 }
 
 export const rel = (root, p) => path.relative(root, p).split(path.sep).join("/");
-export const read = (p) => fs.readFileSync(p, "utf8");
+const blank = (t) => t.replace(/[^\n]/g, " ");
+export const read = (p) => {
+  const text = fs.readFileSync(p, "utf8");
+  // Code shown to readers inside <pre> is only text. Keep line numbers.
+  return /\.html?$/i.test(p) ? text.replace(/(<pre\b[^>]*>)([\s\S]*?)(<\/pre>)/gi, (m, a, b, c) => a + blank(b) + c) : text;
+};
 export const lineOf = (text, index) => text.slice(0, index).split("\n").length;
 export const lineText = (text, line) => (text.split("\n")[line - 1] || "").trim().slice(0, 160);
 

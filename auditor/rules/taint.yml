@@ -378,6 +378,26 @@
        "focus-metavariable": "$X"
       }
      ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "needle.$M($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "needle($M, $X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
     }
    ]
   },

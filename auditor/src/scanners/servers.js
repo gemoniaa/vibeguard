@@ -1,7 +1,7 @@
 import path from "node:path";
 import { read, rel, lineOf, lineText, stripJsComments, finding } from "../util.js";
 
-const AUTH = /getUser|getSession|getServerSession|currentUser|\bauth\s*\(|requireAuth|withAuth|authenticate|isAuthenticated|verifyToken|verifyJwt|jwt\.verify|passport\.|login_required|get_current_user|current_user|permission_classes/i;
+const AUTH = /isLoggedIn|isAdmin|ensure\w*(?:Auth|Login|Logged)\w*|checkAuth|requireLogin|verifyUser|getUser|getSession|getServerSession|currentUser|\bauth\s*\(|requireAuth|withAuth|authenticate|isAuthenticated|verifyToken|verifyJwt|jwt\.verify|passport\.|login_required|get_current_user|current_user|permission_classes/i;
 const RATE = /ratelimit|rate_limit|rate-limit|rateLimit|limiter|throttle|arcjet|unkey/i;
 const PUBLIC = /(login|signin|signup|register|webhook|password|forgot|reset|otp|contact)/i;
 const SENSITIVE = /(login|signin|signup|register|password|reset|otp|checkout|payment|order|chat|generate|ai)\b/i;

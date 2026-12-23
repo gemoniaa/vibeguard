@@ -1,5 +1,9 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "NOSQL-001": {"what": "Text from a user is run inside your database.", "risk": "Data can be read or destroyed.", "fix": "Compare fields normally."},
+ "XXE-001": {"what": "A file in XML format can make your server read its own files.", "risk": "Private files can leak.", "fix": "Switch off external entities."},
+ "SSTI-001": {"what": "User text is treated as part of your page's code.", "risk": "An attacker can take over the server.", "fix": "Pass it as plain data."},
+ "TPL-001": {"what": "Your page prints data as real HTML.", "risk": "A visitor's script can run for others.", "fix": "Use the safe form."},
  "DOS-001": {"what": "Huge requests are allowed.", "risk": "A few of them can stop your server.", "fix": "Lower the limit."},
  "UPL-002": {"what": "Any file can be uploaded.", "risk": "Harmful or huge files can be stored.", "fix": "Limit type and size."},
  "CSRF-002": {"what": "A safety check against fake requests is off.", "risk": "Another site can act as your user.", "fix": "Turn it on."},

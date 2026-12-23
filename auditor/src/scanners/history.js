@@ -13,7 +13,7 @@ export function scanHistory(root) {
   const inside = git(root, ["rev-parse", "--is-shallow-repository"]);
   if (inside.status !== 0) return { findings: [], notes: [] }; // not a git project
   if (inside.stdout.trim() === "true") return { findings: [], notes: ["Old commits NOT checked (only the latest commit was downloaded)."] };
-  const log = git(root, ["log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "--format=commit %h", "--", "."]);
+  const log = git(root, ["log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--relative", "--format=commit %h", "--", ".", ":(exclude,glob)**/node_modules/**", ":(exclude,glob)**/vendor/**"]);
   if (log.status !== 0 || log.error) return { findings: [], notes: ["Old commits NOT checked (history could not be read)."] };
 
   // Keys still in the code are already reported by the normal secret check.
