@@ -18,6 +18,7 @@ import { scanTrust } from "./scanners/trust.js";
 import { scanConfig } from "./scanners/config.js";
 import { scanAccess } from "./scanners/access.js";
 import { scanLogin } from "./scanners/login.js";
+import { scanDesign } from "./scanners/design.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -67,6 +68,9 @@ let findings = passiveOnly ? [] : [
 let dnsRaw = null;
 
 if (!passiveOnly) {
+  const d = scanDesign(target, files);
+  findings.push(...d.findings);
+  notes.push(...d.notes);
   const s = scanSemgrep(target, findings);
   findings.push(...s.findings);
   notes.push(...s.notes);

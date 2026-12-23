@@ -1,5 +1,11 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "DES-001": {"what": "A user can mark themselves as paid.", "risk": "They get paid things for free.", "fix": "Only the payment service may set this."},
+ "DES-002": {"what": "A user can make themselves admin.", "risk": "They can control your whole app.", "fix": "Set roles only on the server."},
+ "DES-003": {"what": "The browser decides who has paid.", "risk": "Anyone can change it in a few seconds.", "fix": "Check on the server."},
+ "DES-004": {"what": "A discount or reward has no use limit.", "risk": "It can be claimed many times.", "fix": "Limit and record each use."},
+ "DES-005": {"what": "Two quick requests can spend the same money or item.", "risk": "You lose money or oversell.", "fix": "Update it in one step."},
+ "DES-006": {"what": "People count as verified without proving it.", "risk": "Fake accounts are easy to make.", "fix": "Verify with a link or code."},
  "LOGIN-001": {"what": "Very short passwords are allowed.", "risk": "They are guessed quickly.", "fix": "Ask for 8 or more characters."},
  "LOGIN-002": {"what": "A login stays valid forever.", "risk": "A stolen token works for years.", "fix": "Make it expire."},
  "LOGIN-003": {"what": "The key that proves who is logged in is visible in the code.", "risk": "Anyone with the code can log in as anyone.", "fix": "Keep it secret, outside the code."},
