@@ -17,6 +17,7 @@ import { scanErrors } from "./scanners/errors.js";
 import { scanTrust } from "./scanners/trust.js";
 import { scanConfig } from "./scanners/config.js";
 import { scanAccess } from "./scanners/access.js";
+import { scanLogin } from "./scanners/login.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -61,6 +62,7 @@ let findings = passiveOnly ? [] : [
   ...scanTrust(target, files),
   ...scanConfig(target, files),
   ...scanAccess(target, files),
+  ...scanLogin(target, files),
 ];
 let dnsRaw = null;
 

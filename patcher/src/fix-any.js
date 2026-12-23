@@ -12,7 +12,7 @@ import { geminiGenerate, stripFences } from "./gemini.js";
 import { EXPLAIN } from "../../dashboard/public/explain.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const AI_RULES = /^(XSS|INJ|API|CORS|COOKIE|PAY|RLS|RATE|TLS|REDIR|SAAS|SSRF|PATH|AI|UPL|ERR|LOG|CSRF|SEM|HOOK|DATA|IDOR|ADMIN)-|^AUTH-002/;
+const AI_RULES = /^(XSS|INJ|API|CORS|COOKIE|PAY|RLS|RATE|TLS|REDIR|SAAS|SSRF|PATH|AI|UPL|ERR|LOG|CSRF|SEM|HOOK|DATA|IDOR|ADMIN|LOGIN)-|^AUTH-002/;
 const TRIES = 3;
 // Loose on purpose so existing scripts, styles and HTTPS resources keep working.
 const HEADERS = {

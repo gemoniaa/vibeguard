@@ -1,5 +1,9 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "LOGIN-001": {"what": "Very short passwords are allowed.", "risk": "They are guessed quickly.", "fix": "Ask for 8 or more characters."},
+ "LOGIN-002": {"what": "A login stays valid forever.", "risk": "A stolen token works for years.", "fix": "Make it expire."},
+ "LOGIN-003": {"what": "The key that proves who is logged in is visible in the code.", "risk": "Anyone with the code can log in as anyone.", "fix": "Keep it secret, outside the code."},
+ "LOGIN-004": {"what": "Passwords are saved exactly as typed.", "risk": "A database leak exposes every password.", "fix": "Store only a protected (hashed) form."},
  "IDOR-001": {"what": "Changing the number in the address may show someone else's data.", "risk": "Any user can read or change others' records.", "fix": "Check who owns the record."},
  "ADMIN-001": {"what": "An admin page may open for normal users.", "risk": "Anyone logged in could control your app.", "fix": "Check the admin role."},
  "FB-001": {"what": "Your Firebase database is open to everyone.", "risk": "Anyone can read or destroy your data.", "fix": "Allow only the owner."},

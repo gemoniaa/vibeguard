@@ -2,5 +2,12 @@
   "base": "http://localhost:3000",
   "paths": [
     "/api/invoices/1"
-  ]
+  ],
+  "login": {
+    "path": "/api/login",
+    "body": {
+      "email": "test@example.com",
+      "password": "wrong-password"
+    }
+  }
 }
