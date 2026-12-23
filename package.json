@@ -11,6 +11,7 @@
     "audit": "npm --prefix auditor run audit",
     "patch": "npm --prefix patcher run patch",
     "patch:ai": "npm --prefix patcher run patch:ai",
+    "access-test": "node auditor/src/access-test.js",
     "fix": "node patcher/src/fix-any.js",
     "secure": "node patcher/src/secure.js",
     "demo": "npm run audit && npm run patch",

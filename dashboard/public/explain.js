@@ -1,5 +1,7 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "IDOR-001": {"what": "Changing the number in the address may show someone else's data.", "risk": "Any user can read or change others' records.", "fix": "Check who owns the record."},
+ "ADMIN-001": {"what": "An admin page may open for normal users.", "risk": "Anyone logged in could control your app.", "fix": "Check the admin role."},
  "FB-001": {"what": "Your Firebase database is open to everyone.", "risk": "Anyone can read or destroy your data.", "fix": "Allow only the owner."},
  "FB-002": {"what": "Every logged-in person can change everyone's data.", "risk": "One user can damage another user's account.", "fix": "Check who owns the data."},
  "CORS-002": {"what": "Other websites may act as your logged-in user.", "risk": "A bad website could steal data.", "fix": "Allow only your own websites."},
