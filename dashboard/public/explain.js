@@ -1,5 +1,12 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "SSRF-001": {"what": "Your server visits any address a user gives it.", "risk": "Attackers can reach your private systems.", "fix": "Allow only known addresses."},
+ "PATH-001": {"what": "The user chooses which file your server opens.", "risk": "Private files can be read or changed.", "fix": "Allow only file names inside one folder."},
+ "AI-001": {"what": "User text can rewrite your AI's instructions.", "risk": "The AI may leak data or misbehave.", "fix": "Keep user text separate from instructions."},
+ "UPL-001": {"what": "Anyone can upload any file of any size.", "risk": "Harmful files can be stored or your server filled up.", "fix": "Limit type and size."},
+ "ERR-001": {"what": "Error messages show how your app works inside.", "risk": "Attackers get clues to break in.", "fix": "Show a simple message to users."},
+ "LOG-001": {"what": "Errors happen and nothing records them.", "risk": "You will not notice an attack.", "fix": "Log errors on the server."},
+ "CSRF-001": {"what": "Another website can make a logged-in user act without knowing.", "risk": "Actions may happen in their name.", "fix": "Protect the login cookie."},
  "AUTH-002": {"what": "Your app trusts a login token without checking it is real.", "risk": "Anyone can pretend to be any user.", "fix": "Verify the token first."},
  "CRYPTO-001": {"what": "Passwords are scrambled with an old, weak method.", "risk": "Stolen passwords can be cracked quickly.", "fix": "Use bcrypt or argon2."},
  "TLS-001": {"what": "Your app stopped checking that connections are genuine.", "risk": "Someone in between can read or change data.", "fix": "Turn the check back on."},

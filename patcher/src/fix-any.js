@@ -11,7 +11,7 @@ import { geminiGenerate, stripFences } from "./gemini.js";
 import { EXPLAIN } from "../../dashboard/public/explain.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const AI_RULES = /^(XSS|INJ|API|CORS|COOKIE|PAY|RLS|RATE|TLS|REDIR|SAAS)-|^AUTH-002/;
+const AI_RULES = /^(XSS|INJ|API|CORS|COOKIE|PAY|RLS|RATE|TLS|REDIR|SAAS|SSRF|PATH|AI|UPL|ERR|LOG|CSRF)-|^AUTH-002/;
 const TRIES = 3;
 // Loose on purpose so existing scripts, styles and HTTPS resources keep working.
 const HEADERS = {
@@ -197,6 +197,8 @@ export function toMarkdown(r) {
     ...r.left.map(item),
     "## Not checked",
     r.stack.not_checked.length ? r.stack.not_checked.join(", ") : "No unsupported languages found. Pattern checks can still miss bugs.",
+    "## Your own checklist (code cannot check these)",
+    "- Turn on automatic database backups and try restoring one.\n- Turn on MFA for GitHub, hosting and database accounts.\n- Change any key that was ever in your code.\n- Set up error and login alerts.\n- Set spending limits on paid services, including AI.",
     ...(r.notes.length ? ["## Notes", ...r.notes.map((n) => `- ${n}`)] : []),
   ].join("\n\n") + "\n";
 }

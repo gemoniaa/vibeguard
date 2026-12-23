@@ -26,6 +26,26 @@ const RULES = [
   { rule: "CORS-001", cat: "access-control-secrets", severity: "MEDIUM", title: "CORS allows every website",
     re: /Access-Control-Allow-Origin["']?\s*[,:]\s*["']\*|\bcors\(\s*\)|allow_origins\s*=\s*\[\s*["']\*/g,
     fix: "List only your own domains." },
+  { rule: "SSRF-001", cat: "injection", severity: "HIGH", title: "Server fetches a web address chosen by the user (SSRF)",
+    re: /\b(?:fetch|axios(?:\.\w+)?|got|requests\.\w+|urlopen)\(\s*(?:req(?:uest)?\.(?:query|body|args|form|json)\b|[\w.]*searchParams\.get\()/g,
+    fix: "Allow only a fixed list of hosts." },
+  { rule: "PATH-001", cat: "injection", severity: "HIGH", title: "File path is built from user input (path traversal)",
+    re: /\b(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|unlink|sendFile)\(\s*[^;\n]*\b(?:req|request)\.(?:query|params|body|args)\b|\bopen\(\s*request\.(?:args|form)/g,
+    ok: /basename\(/, fix: "Use only the file name (path.basename) inside a fixed folder." },
+  { rule: "AI-001", cat: "injection", severity: "HIGH", title: "User text is mixed into the AI's system instructions (prompt injection)",
+    re: /role["']?\s*:\s*["']system["']\s*,\s*content["']?\s*:\s*(?:`[^`]*\$\{|[^}\n]*\b(?:req|request|body)\.)|\bsystem\s*:\s*`[^`]*\$\{\s*(?:req|request|body|input|userInput|message)\b/g,
+    fix: "Keep instructions fixed and send user text as a separate user message." },
+  { rule: "UPL-001", cat: "access-control-secrets", severity: "HIGH", title: "File uploads accept any type or size",
+    re: /\bmulter\(\s*(?:\)|\{[^}]*\})/g, ok: /fileFilter[\s\S]*limits|limits[\s\S]*fileFilter/, fix: "Set size limits and allow only the file types you need." },
+  { rule: "ERR-001", cat: "error-handling", severity: "MEDIUM", title: "Internal error details are sent to the user",
+    re: /(?:\.json|\.send|jsonify)\(\s*(?:\{[^}\n]*\b(?:err|error|e)\.(?:stack|message)\b|(?:err|error|e)\b\s*\)|\{[^}\n]*str\((?:e|err)\))/g,
+    fix: "Show a general message and log the details on the server." },
+  { rule: "LOG-001", cat: "error-handling", severity: "MEDIUM", title: "Errors are silently ignored, so attacks go unnoticed",
+    re: /catch\s*(?:\(\s*\w*\s*\))?\s*\{\s*\}|except[^:\n]*:\s*\n\s*pass\b/g, serverOnly: true,
+    fix: "Log the error on the server." },
+  { rule: "CSRF-001", cat: "access-control-secrets", severity: "HIGH", title: "Cookie login without protection against forged requests (CSRF)",
+    re: /\b(?:express-session|cookieSession)\s*\(|\bsession\(\s*\{/g, when: (t) => !/csrf|csurf|sameSite/i.test(t),
+    fix: "Set sameSite on the session cookie or add a CSRF token." },
 ];
 
 /** Stack-independent code checks: XSS, injection, browser-side auth, CORS. */
@@ -42,6 +62,8 @@ export function scanWeb(root, files) {
 
     for (const rule of RULES) {
       if (rule.browserOnly && !browser) continue;
+      if (rule.serverOnly && browser) continue;
+      if (rule.when && !rule.when(text)) continue;
       let count = 0;
       for (const m of text.matchAll(rule.re)) {
         const stop = text.indexOf("\n", m.index + m[0].length);

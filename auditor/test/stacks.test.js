@@ -50,3 +50,16 @@ test("clean protected route is not flagged; unsupported language is reported", (
   assert.deepStrictEqual(r.rules, []);
   assert.deepStrictEqual(r.stack.not_checked, ["PHP"]);
 });
+
+test("server risks: SSRF, path, prompt, upload, errors, CSRF", (t) => {
+  const r = project(t, { "s.js": [
+    "fetch(req.query.url);", "fs.readFile(req.query.file, cb);", 'ai({ role: "system", content: `You are ${req.body.x}` });',
+    'multer({ dest: "up/" });', "res.json({ error: err.message });", "try { a(); } catch (e) {}", "app.use(session({ secret: s }));",
+  ].join("\n") });
+  assert.deepStrictEqual(r.rules, ["AI-001", "CSRF-001", "ERR-001", "LOG-001", "PATH-001", "SSRF-001", "UPL-001"]);
+});
+
+test("safe versions of the same code are not flagged", (t) => {
+  const r = project(t, { "s.js": 'fetch("https://api.example.com");\nfs.readFile(path.join(dir, path.basename(req.query.f)));\nres.json({ error: "Something went wrong" });\ntry { a(); } catch (e) { console.error(e); }\n' });
+  assert.deepStrictEqual(r.rules, []);
+});

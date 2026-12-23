@@ -25,6 +25,7 @@ const CATEGORIES = [
   { id: "access-control-secrets", label: "Access Control & Secrets" },
   { id: "injection", label: "Injection & XSS" },
   { id: "dependencies", label: "Old or Unsafe Packages" },
+  { id: "error-handling", label: "Errors & Logging" },
   { id: "payment-logic", label: "Payment Logic" },
   { id: "rate-limit-ddos", label: "Rate Limit / DDoS" },
   { id: "anti-phishing-hygiene", label: "Anti-Phishing / DNS Hygiene" },
