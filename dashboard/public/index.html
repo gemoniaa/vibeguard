@@ -79,7 +79,7 @@
         <div class="glass patch-head">
           <div>
             <h2>Auto-Patch &amp; Verify</h2>
-            <p>Generates fixes in a copy, runs the security regression tests before and after, and only then allows a pull request.</p>
+            <p>Fixes are made in a copy. Demo Mode runs security tests first. Your own repo uses AI (needs a Gemini key), and you must test the result.</p>
           </div>
           <div class="patch-actions">
             <label class="check"><input type="checkbox" id="opt-ai"> Use Gemini AI <small id="ai-hint"></small></label>
@@ -93,6 +93,7 @@
           <div class="tests-head"><span>Test</span><span>Before</span><span>After</span></div>
           <div id="tests"></div>
         </div>
+        <div class="glass tests" id="fix-report" hidden></div>
         <div id="diffs" class="diffs"></div>
         <p id="patch-empty" class="empty">Run an audit, then press Auto-Patch &amp; Verify.</p>
       </div>

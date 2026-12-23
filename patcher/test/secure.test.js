@@ -3,7 +3,7 @@ import assert from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { securePr } from "../src/secure.js";
+import { securePr, liveChecks } from "../src/secure.js";
 import { walk } from "../../auditor/src/util.js";
 import { scanSaas } from "../../auditor/src/scanners/saas.js";
 import { parseNpmAudit } from "../../auditor/src/scanners/deps.js";
@@ -40,4 +40,11 @@ test("repo fix opens a PR with only the changed files, inside the app folder", a
   const r = await securePr({ src, appDir: "web", owner: "o", repo: "r", config: { apiKey: "k", model: "m" }, octokit, fetchImpl });
   assert.strictEqual(r.pr.url, "url");
   assert.deepStrictEqual(tree.map((f) => f.path).sort(), ["web/a.html", "web/vercel.json"]);
+});
+
+test("live link and domain results are reported, and a failure is not hidden", async () => {
+  const r = await liveChecks({ url: "https://x.test", domain: "x.test",
+    headers: async () => [{ rule: "LIVE-001" }], dns: async () => { throw new Error("offline"); } });
+  assert.deepStrictEqual(r.findings.map((f) => f.rule), ["LIVE-001"]);
+  assert.match(r.notes.join(" "), /x\.test checked.*NOT checked: offline/);
 });

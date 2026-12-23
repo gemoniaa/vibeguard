@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { loadEnv, walk, rel } from "../../auditor/src/util.js";
 import { fixProject, toMarkdown } from "./fix-any.js";
 import { openPullRequest } from "./pr.js";
+import { checkDomainDns } from "../../auditor/src/passive/dns.js";
+import { checkLiveHeaders } from "../../auditor/src/passive/headers.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -24,12 +26,28 @@ export function changedFiles(src, out, appDir = ".") {
   return files;
 }
 
-export async function securePr({ src, appDir = ".", owner, repo, config, octokit, fetchImpl, log, deps }) {
+/** Read-only checks of the live site: one web request and DNS lookups. */
+export async function liveChecks({ url, domain, headers = checkLiveHeaders, dns = checkDomainDns }) {
+  const findings = [], notes = [];
+  const attempt = async (label, job) => {
+    try { findings.push(...await job()); notes.push(`${label} checked.`); }
+    catch (e) { notes.push(`${label} NOT checked: ${e.code || e.message}`); }
+  };
+  if (url) await attempt(`Live link ${url}`, () => headers(url));
+  if (domain) await attempt(`Domain ${domain}`, async () => (await dns(domain)).findings);
+  return { findings, notes };
+}
+
+export async function securePr({ src, appDir = ".", owner, repo, config, octokit, fetchImpl, log, deps, url, domain }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-fix-"));
   try {
     const target = path.join(src, appDir);
     const result = await fixProject({ target, out: path.join(work, "out"), config, fetchImpl, log, deps });
     const files = changedFiles(target, result.out, appDir);
+    // The live site cannot be changed from here, so these are listed for the owner.
+    const live = await liveChecks({ url, domain });
+    result.left.push(...live.findings);
+    result.notes.push(...live.notes);
     let pr = null;
     if (octokit && files.length) {
       pr = await openPullRequest({ octokit, owner, repo, files, title: "VibeGuard: security fixes (needs testing)", body: toMarkdown(result).slice(0, 60000) });
@@ -58,7 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const repoName = (arg("repo") || process.env.GITHUB_REPOSITORY || "").replace(/^https?:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, "");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "vg-src-"));
   try {
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('Usage: npm run secure -- --repo owner/name [--pr]');
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repoName)) throw new Error('Usage: npm run secure -- --repo owner/name [--url https://your.site] [--domain your.site] [--pr]');
     if (openPr && !token) throw new Error("GITHUB_TOKEN is missing in .env (needed for --pr).");
     let src = arg("dir") && path.resolve(arg("dir"));
     if (!src) { src = path.join(temp, "repo"); console.log(`Downloading ${repoName}`); clone(repoName, token, src); }
@@ -71,7 +89,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     const [owner, repo] = repoName.split("/");
     const config = { apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite" };
-    const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true });
+    const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true, url: arg("url"), domain: arg("domain") });
     const report = path.join(repoRoot, "data/fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, toMarkdown(result));

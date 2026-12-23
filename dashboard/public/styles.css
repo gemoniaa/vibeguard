@@ -227,3 +227,9 @@ input::placeholder { color: #51615c; }
 .tip p:last-child { margin: 0; }
 .term { border-bottom: 1px dotted var(--accent); cursor: help; }
 .plain { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+
+#fix-report { padding: 18px 20px; line-height: 1.5; }
+#fix-report h3 { margin: 16px 0 6px; font-size: 15px; }
+#fix-report p { margin: 0 0 6px; overflow-wrap: anywhere; }
+#fix-report .item { margin-top: 10px; }
+#fix-report a { color: var(--accent); }

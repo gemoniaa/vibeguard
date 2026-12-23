@@ -365,16 +365,18 @@ async function runPatch() {
   clear($("tests")); clear($("diffs"));
   $("gate-banner").hidden = true;
   $("tests-card").hidden = true;
+  $("fix-report").hidden = true; clear($("fix-report"));
   $("patch-empty").hidden = false; $("patch-empty").textContent = "Patching and running the regression tests…";
   log("--- auto-patch & verify ---");
   lock(true, "Patching…");
-  let n = 0, failed = false, pr = null, gate = null;
+  let n = 0, failed = false, pr = null, gate = null, fix = null;
   try {
     await stream("/api/patch", p, (ev) => {
       if (ev.type === "log") log(ev.line);
       if (ev.type === "test") addTest(ev, n++);
       if (ev.type === "gate-result") gate = ev.passed;
       if (ev.type === "pr") pr = ev.url;
+      if (ev.type === "fix-report") fix = ev.text;
       if (ev.type === "patch-report" && ev.report) {
         state.patch = ev.report; state.patches = ev.patches || [];
         renderDiffs(ev.report);
@@ -383,7 +385,10 @@ async function runPatch() {
     });
   } catch (e) { failed = true; formError(e.message); setStatus("Error", "error"); }
   state.busy = false; $("run-audit").disabled = false; $("run-patch").disabled = false;
-  if (!failed && state.patch) {
+  if (!failed && fix !== null) {
+    showFixReport(fix, pr);
+    setStatus("Needs testing", "ok");
+  } else if (!failed && state.patch && p.mode === "demo") {
     const after = state.patch.summary.after;
     const sc = state.patch;
     const banner = $("gate-banner");
@@ -401,6 +406,22 @@ async function runPatch() {
     renderFindings();
     renderEdge();
   } else if (!failed) setStatus("Finished", "ok");
+}
+
+// Plain-text rendering of the any-stack report (never innerHTML).
+function showFixReport(text, pr) {
+  const box = $("fix-report");
+  clear(box);
+  for (const block of text.split("\n")) {
+    const line = block.trim();
+    if (!line) continue;
+    const clean = line.replace(/\*\*/g, "");
+    if (line.startsWith("#")) box.append(h("h3", { text: clean.replace(/^#+\s*/, "") }));
+    else box.append(h("p", { class: line.startsWith("- ") ? "item" : "", text: clean }));
+  }
+  if (pr) box.prepend(h("p", {}, h("a", { href: pr, target: "_blank", rel: "noopener noreferrer", text: "Your fix is ready: open the pull request ↗" })));
+  box.hidden = false;
+  $("patch-empty").hidden = true;
 }
 
 // After a patch, the score reflects the patched code's audit.

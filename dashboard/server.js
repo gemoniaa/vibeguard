@@ -152,6 +152,7 @@ async function auditJob(o, emit) {
   const dir = await resolveTarget(o, emit, { clone: true });
   const args = [auditorIndex, "--out", path.join(dataDir, "findings.json")];
   if (dir) args.push("--target", dir); else args.push("--passive-only");
+  if (o.mode === "repo") args.push("--deps"); // package check needs a lock file from a real project
   if (o.domain) args.push("--domain", o.domain);
   if (o.url) args.push("--url", o.url);
   const result = await run(process.execPath, args, { cwd: path.join(repoRoot, "auditor"), onLine: (line) => emit({ type: "log", line }) });
@@ -172,6 +173,7 @@ async function patchJob(o, emit) {
   if (o.mode === "passive") throw new Error("Patching needs a connected repo or Demo Mode");
   if (!readJson(path.join(dataDir, "findings.json"))) throw new Error("Run an audit first");
   const dir = await resolveTarget(o, emit, { clone: false });
+  if (o.mode === "repo") return fixRepoJob(o, emit);
   const args = [path.join(patcherDir, "src/index.js"), "--target", dir];
   if (o.ai) args.push("--ai");
   if (o.openPr) {
@@ -192,6 +194,27 @@ async function patchJob(o, emit) {
     },
   });
   emit({ type: "patch-report", report: readJson(path.join(dataDir, "patch-report.json")), patches: listPatches(), exit: res.code });
+}
+
+// Connected repos use the any-stack engine. Demo Mode keeps the verified patcher above.
+async function fixRepoJob(o, emit) {
+  const report = path.join(dataDir, "fix-report.md");
+  fs.rmSync(report, { force: true });
+  const args = [path.join(patcherDir, "src/secure.js"), "--dir", cloneDir, "--app", o.appDir, "--repo", o.repo];
+  if (o.openPr) args.push("--pr");
+  let reason = "";
+  const res = await run(process.execPath, args, {
+    cwd: patcherDir,
+    onLine: (line) => {
+      emit({ type: "log", line });
+      const stopped = line.match(/^Stopped: (.+)/);
+      if (stopped) reason = stopped[1];
+      const pr = line.match(/^Pull request: (https:\/\/github\.com\/\S+)/);
+      if (pr) emit({ type: "pr", url: pr[1] });
+    },
+  });
+  if (res.code !== 0) throw new Error(reason || "AI fix failed. See the log tab");
+  emit({ type: "fix-report", text: fs.readFileSync(report, "utf8") });
 }
 
 function listPatches() {
