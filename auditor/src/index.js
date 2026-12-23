@@ -22,6 +22,7 @@ import { scanDesign } from "./scanners/design.js";
 import { scanLogs } from "./scanners/logs.js";
 import { scanExtras } from "./scanners/extras.js";
 import { scanTemplates } from "./scanners/templates.js";
+import { scanGitleaks } from "./scanners/gitleaks.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -83,6 +84,9 @@ if (!passiveOnly) {
   const h = scanHistory(target);
   findings.push(...h.findings);
   notes.push(...h.notes);
+  const g = scanGitleaks(target, findings);
+  findings.push(...g.findings);
+  notes.push(...g.notes);
 }
 
 if (flag("deps") && !passiveOnly) {

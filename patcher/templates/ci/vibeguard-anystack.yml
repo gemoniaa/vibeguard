@@ -25,7 +25,9 @@ jobs:
         with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: pip install semgrep
+      - run: |
+          pip install semgrep
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
       - id: scan
         env:
           APP_DIR: ${{ vars.APP_DIR || '.' }}
@@ -60,7 +62,9 @@ jobs:
         uses: actions/setup-node@v4
         with: { node-version: 20 }
       - if: steps.open.outputs.count == '0'
-        run: pip install semgrep
+        run: |
+          pip install semgrep
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
       - name: Fix and open a PR
         if: steps.open.outputs.count == '0'
         env:

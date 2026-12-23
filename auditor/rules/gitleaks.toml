@@ -1,0 +1,3 @@
+# Always use the standard rules, even if a scanned project ships its own config.
+[extend]
+useDefault = true

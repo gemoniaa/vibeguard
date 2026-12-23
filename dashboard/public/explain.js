@@ -1,5 +1,6 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "LEAK-001": {"what": "A secret key or password is stored in your project.", "risk": "Anyone who sees the code can use it.", "fix": "Replace the key and keep it outside the code."},
  "NOSQL-001": {"what": "Text from a user is run inside your database.", "risk": "Data can be read or destroyed.", "fix": "Compare fields normally."},
  "XXE-001": {"what": "A file in XML format can make your server read its own files.", "risk": "Private files can leak.", "fix": "Switch off external entities."},
  "SSTI-001": {"what": "User text is treated as part of your page's code.", "risk": "An attacker can take over the server.", "fix": "Pass it as plain data."},

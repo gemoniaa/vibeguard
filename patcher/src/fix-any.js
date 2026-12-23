@@ -1,5 +1,6 @@
 // AI fix for any stack. Works on a COPY, asks for small search/replace edits, and keeps a file
 // only if it still parses, the problem is gone on rescan and nothing new appeared.
+import { scanGitleaks } from "../../auditor/src/scanners/gitleaks.js";
 import { scanHistory } from "../../auditor/src/scanners/history.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -186,6 +187,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
   // The working copy has no .git, so old commits are read from the original project.
   const history = scanHistory(src);
   left.push(...history.findings);
+  left.push(...scanGitleaks(src, [...before.findings, ...history.findings]).findings.filter((f) => f.title.startsWith("Old commit")));
   notes.push(...history.notes);
   return { stack: before.stack, fixed, left, notes, out: dest };
 }
