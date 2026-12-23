@@ -43,6 +43,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      branch: ${{ steps.fix.outputs.branch }}
     steps:
       - name: Skip if a VibeGuard PR is already open
         id: open
@@ -66,6 +68,7 @@ jobs:
           pip install semgrep
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
       - name: Fix and open a PR
+        id: fix
         if: steps.open.outputs.count == '0'
         env:
           APP_DIR: ${{ vars.APP_DIR || '.' }}
@@ -74,3 +77,54 @@ jobs:
         run: |
           npm install --prefix tool/patcher --no-audit --no-fund
           node tool/patcher/src/secure.js --dir app --app "$APP_DIR" --repo "$GITHUB_REPOSITORY" --pr
+
+  # Runs the app's own code, so this job has no secrets and cannot write anything.
+  verify:
+    needs: patch
+    if: needs.patch.outputs.branch != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      before: ${{ steps.before.outputs.result }}
+      after: ${{ steps.after.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: before, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: after, ref: "${{ needs.patch.outputs.branch }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - id: after
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: node tool/patcher/src/build-check.js "after/$APP_DIR"
+      - id: before
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: node tool/patcher/src/build-check.js "before/$APP_DIR"
+
+  # Writes the result on the pull request. Runs none of the app's code.
+  report:
+    needs: [patch, verify]
+    if: always() && needs.patch.outputs.branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.patch.outputs.branch }}
+          BEFORE: ${{ needs.verify.outputs.before }}
+          AFTER: ${{ needs.verify.outputs.after || 'none' }}
+        run: |
+          node -e 'import(process.cwd()+"/tool/patcher/src/build-check.js").then(m=>process.stdout.write(m.verdict(process.env.BEFORE,process.env.AFTER)))' > verdict.txt
+          gh pr comment "$BRANCH" --repo "$GITHUB_REPOSITORY" --body-file verdict.txt

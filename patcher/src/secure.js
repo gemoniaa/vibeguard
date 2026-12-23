@@ -97,6 +97,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const n of result.notes) console.log(`NOTE: ${n}`);
     console.log(pr ? `Pull request: ${pr.url}` : openPr ? "No safe changes, so no pull request." : "Preview only. Add --pr to open a pull request.");
     console.log(`Report: ${report}`);
+    // Tells the CI build check which branch to test.
+    if (pr && process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `branch=${pr.branch}\n`);
   } catch (e) {
     console.error(`Stopped: ${e.message}`);
     process.exitCode = 1;
