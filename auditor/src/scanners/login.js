@@ -22,6 +22,13 @@ export function scanLogin(root, files) {
     if (!/\.(js|ts|mjs|cjs|jsx|tsx|py|html|vue|svelte|toml)$/.test(name) || /(\.test\.|\.spec\.|(^|\/)(tests?|vibeguard-tests)\/)/.test(name)) continue;
     const raw = read(file);
     const text = /\.(py|html|toml)$/.test(path.basename(name)) ? raw : stripJsComments(raw);
+    // Saving a user's password in a file that never hashes anything.
+    const saves = /\binsert(?:One|Many)?\(|\bUsers?\.create\(|\bUser\(\s*[^)]*password\s*=/.test(text);
+    if (saves && !/hash\w*\s*\(|scrypt|pbkdf2|\.auth\./i.test(text)) {
+      const m = text.match(/\bpassword\b\s*(?=[,}\n]\s*)(?<=[{,]\s*password)|\bpassword\s*[:=]\s*(?:req|request)\b/);
+      if (m) out.push(finding({ category: "access-control-secrets", rule: "LOGIN-005", severity: "CRITICAL", title: "Password is saved without protection (no hashing)",
+        file: name, line: lineOf(text, m.index), snippet: lineText(raw, lineOf(text, m.index)), fix: "Hash it with bcrypt or argon2 before saving." }));
+    }
     for (const r of RULES) {
       for (const m of text.matchAll(r.re)) {
         const line = lineOf(text, m.index);
