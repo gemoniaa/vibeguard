@@ -1,5 +1,10 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "FB-001": {"what": "Your Firebase database is open to everyone.", "risk": "Anyone can read or destroy your data.", "fix": "Allow only the owner."},
+ "FB-002": {"what": "Every logged-in person can change everyone's data.", "risk": "One user can damage another user's account.", "fix": "Check who owns the data."},
+ "CORS-002": {"what": "Other websites may act as your logged-in user.", "risk": "A bad website could steal data.", "fix": "Allow only your own websites."},
+ "LIVE-005": {"what": "Your live site accepts logged-in requests from any website.", "risk": "A bad website could steal data.", "fix": "Allow only your own websites."},
+ "LIVE-006": {"what": "A cookie on your live site is missing safety settings.", "risk": "It can be stolen more easily.", "fix": "Add Secure and HttpOnly."},
  "HOOK-001": {"what": "Anyone can send your app a fake message, such as 'payment done'.", "risk": "People can get things without paying.", "fix": "Check the sender's signature."},
  "DATA-001": {"what": "Data from outside is opened in an unsafe way.", "risk": "It can secretly run commands on your server.", "fix": "Use a safe format like JSON."},
  "SRI-001": {"what": "Your site loads a script from another company without checking it.", "risk": "If that file is changed, your visitors are attacked.", "fix": "Add the integrity check."},

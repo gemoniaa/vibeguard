@@ -30,7 +30,8 @@ const live = (url, rule, title, fix) => finding({ category: CAT, rule, severity:
 
 /** Passive, read-only: GET requests only. */
 export async function checkLiveHeaders(url, fetchImpl = fetch) {
-  const get = (u, redirect) => fetchImpl(u, { method: "GET", redirect, signal: AbortSignal.timeout(10000) });
+  const probe = "https://vibeguard-probe.invalid";
+  const get = (u, redirect) => fetchImpl(u, { method: "GET", redirect, headers: { origin: probe }, signal: AbortSignal.timeout(10000) });
   let res;
   try {
     res = await get(url, "follow");
@@ -39,6 +40,11 @@ export async function checkLiveHeaders(url, fetchImpl = fetch) {
     return [live(url, "LIVE-004", `HTTPS certificate problem (${e.cause.code})`, "Renew or fix the certificate in your hosting settings.")];
   }
   const out = analyzeHeaders(url, Object.fromEntries([...res.headers.entries()].map(([k, v]) => [k.toLowerCase(), v])));
+  if (res.headers.get("access-control-allow-origin") === probe && res.headers.get("access-control-allow-credentials") === "true")
+    out.push(live(url, "LIVE-005", "Live site trusts any website with your user's login (CORS)", "List the exact websites that are allowed."));
+  const weak = (res.headers.getSetCookie?.() || []).filter((c) => !/;\s*secure/i.test(c) || !/;\s*httponly/i.test(c));
+  if (weak.length) // only the cookie name is reported, never its value
+    out.push(live(url, "LIVE-006", `Live cookie is not protected: ${weak.map((c) => c.split("=")[0]).join(", ")}`, "Add Secure and HttpOnly to login cookies."));
   // Does the plain http address send visitors to https?
   const plain = url.replace(/^https:/i, "http:");
   try {

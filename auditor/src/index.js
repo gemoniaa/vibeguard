@@ -15,6 +15,7 @@ import { scanHistory } from "./scanners/history.js";
 import { scanSemgrep } from "./scanners/semgrep.js";
 import { scanErrors } from "./scanners/errors.js";
 import { scanTrust } from "./scanners/trust.js";
+import { scanConfig } from "./scanners/config.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -57,6 +58,7 @@ let findings = passiveOnly ? [] : [
   ...scanSupplyChain(target, files),
   ...scanErrors(target, files),
   ...scanTrust(target, files),
+  ...scanConfig(target, files),
 ];
 let dnsRaw = null;
 
