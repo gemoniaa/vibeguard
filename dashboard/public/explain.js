@@ -1,5 +1,8 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "LOG-002": {"what": "Secret data is being written into your logs.", "risk": "Anyone who sees the logs gets the secrets.", "fix": "Do not log them."},
+ "LOG-003": {"what": "Important actions are not recorded.", "risk": "You cannot find out who did what after an attack.", "fix": "Record the action."},
+ "ALERT-001": {"what": "Nothing tells you when your app fails.", "risk": "Problems or attacks can go on for days.", "fix": "Set up alerts."},
  "DES-001": {"what": "A user can mark themselves as paid.", "risk": "They get paid things for free.", "fix": "Only the payment service may set this."},
  "DES-002": {"what": "A user can make themselves admin.", "risk": "They can control your whole app.", "fix": "Set roles only on the server."},
  "DES-003": {"what": "The browser decides who has paid.", "risk": "Anyone can change it in a few seconds.", "fix": "Check on the server."},
