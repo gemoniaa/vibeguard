@@ -1,5 +1,8 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "ERR-002": {"what": "If something fails here, nothing catches it.", "risk": "The app can crash or show internal details.", "fix": "Catch the error and show a simple message."},
+ "ERR-003": {"what": "Developer debug mode is on.", "risk": "Visitors can see your code and may run commands.", "fix": "Turn debug off."},
+ "PAGE-001": {"what": "Your site has no page for when something breaks.", "risk": "Users see a blank or confusing screen.", "fix": "Add a simple error page."},
  "SEM-001": {"what": "Text from a user travels into your database command.", "risk": "An attacker can read or delete data.", "fix": "Use placeholders."},
  "SEM-002": {"what": "Text from a user is run as a command.", "risk": "An attacker can take over your server.", "fix": "Never run user text."},
  "SEM-003": {"what": "A user can choose which address your server visits.", "risk": "Private systems can be reached.", "fix": "Allow only known addresses."},

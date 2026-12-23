@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { scanSemgrep } from "../src/scanners/semgrep.js";
 
-const missing = spawnSync("semgrep", ["--version"]).status !== 0;
+const missing = spawnSync("semgrep", ["--version", "--disable-version-check"]).status !== 0;
 
 test("follows user input through variables, and accepts safe code", { skip: missing && "semgrep not installed" }, (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vg-sem-"));
