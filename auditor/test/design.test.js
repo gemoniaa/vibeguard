@@ -33,7 +33,7 @@ test("the answers decide which business rules are checked", (t) => {
   const root = project(t);
   const save = (yes) => fs.writeFileSync(path.join(root, DESIGN_FILE), JSON.stringify(Object.fromEntries(QUESTIONS.map((q) => [q.key, yes]))));
   save(false);
-  assert.deepStrictEqual(rules(root), []);
+  assert.deepStrictEqual(rules(root), ["BKP-001"]);
   save(true);
   assert.deepStrictEqual(rules(root), ["DES-001", "DES-002", "DES-003", "DES-004", "DES-005", "DES-006"]);
 });
@@ -41,7 +41,7 @@ test("the answers decide which business rules are checked", (t) => {
 test("the question command saves the answers", (t) => {
   const root = project(t);
   const cli = fileURLToPath(new URL("../src/design.js", import.meta.url));
-  execFileSync(process.execPath, [cli, "--target", root], { input: "y\nn\nwhat\ny\nn\nn\ny\n" });
+  execFileSync(process.execPath, [cli, "--target", root], { input: "y\nn\nwhat\ny\nn\nn\ny\ny\n" });
   const saved = JSON.parse(fs.readFileSync(path.join(root, DESIGN_FILE), "utf8"));
-  assert.deepStrictEqual(Object.values(saved), [true, false, true, false, false, true]);
+  assert.deepStrictEqual(Object.values(saved), [true, false, true, false, false, true, true]);
 });

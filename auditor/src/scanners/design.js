@@ -12,6 +12,7 @@ export const QUESTIONS = [
   { key: "coupons", ask: "Do you have coupons, referral rewards or free trials?" },
   { key: "balance", ask: "Do you keep wallet money, credits, points or stock?" },
   { key: "verified", ask: "Must users verify their email or phone before using the app?" },
+  { key: "backups", ask: "Are database backups on AND have you tried restoring one?" },
 ];
 
 const SERVER = String.raw`(?:req\.body|body|payload|data)\.`;
@@ -63,5 +64,8 @@ export function scanDesign(root, files) {
       }
     }
   }
+  if (answers.backups === false)
+    findings.push(finding({ category: "error-handling", rule: "BKP-001", severity: "MEDIUM", title: "No tested backup: lost data may be gone forever",
+      file: "(project-wide)", line: 1, snippet: "", fix: "Turn on automatic backups and restore one once to test it." }));
   return { findings, notes: [] };
 }

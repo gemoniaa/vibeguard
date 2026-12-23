@@ -20,6 +20,7 @@ import { scanAccess } from "./scanners/access.js";
 import { scanLogin } from "./scanners/login.js";
 import { scanDesign } from "./scanners/design.js";
 import { scanLogs } from "./scanners/logs.js";
+import { scanExtras } from "./scanners/extras.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -66,6 +67,7 @@ let findings = passiveOnly ? [] : [
   ...scanAccess(target, files),
   ...scanLogin(target, files),
   ...scanLogs(target, files),
+  ...scanExtras(target, files),
 ];
 let dnsRaw = null;
 

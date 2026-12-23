@@ -1,5 +1,14 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "DOS-001": {"what": "Huge requests are allowed.", "risk": "A few of them can stop your server.", "fix": "Lower the limit."},
+ "UPL-002": {"what": "Any file can be uploaded.", "risk": "Harmful or huge files can be stored.", "fix": "Limit type and size."},
+ "CSRF-002": {"what": "A safety check against fake requests is off.", "risk": "Another site can act as your user.", "fix": "Turn it on."},
+ "CSRF-003": {"what": "Your login cookie travels with requests from other sites.", "risk": "Another site can act as your user.", "fix": "Use Lax or Strict."},
+ "AI-002": {"what": "What the AI replies is run like a program.", "risk": "Someone can trick the AI into harmful code.", "fix": "Treat it as plain text."},
+ "AI-003": {"what": "AI answers have no size limit.", "risk": "A user can create a huge bill.", "fix": "Set a limit."},
+ "AI-004": {"what": "Your AI key is visible to visitors.", "risk": "Others can use it and you pay.", "fix": "Move it to the server."},
+ "BOT-001": {"what": "Robots can create accounts freely.", "risk": "Spam and abuse can flood your app.", "fix": "Add a human check."},
+ "BKP-001": {"what": "You have no proven backup.", "risk": "A mistake or attack can erase everything.", "fix": "Back up and test restoring."},
  "LOG-002": {"what": "Secret data is being written into your logs.", "risk": "Anyone who sees the logs gets the secrets.", "fix": "Do not log them."},
  "LOG-003": {"what": "Important actions are not recorded.", "risk": "You cannot find out who did what after an attack.", "fix": "Record the action."},
  "ALERT-001": {"what": "Nothing tells you when your app fails.", "risk": "Problems or attacks can go on for days.", "fix": "Set up alerts."},
