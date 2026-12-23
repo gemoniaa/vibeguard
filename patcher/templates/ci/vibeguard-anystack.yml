@@ -25,6 +25,7 @@ jobs:
         with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - run: pip install semgrep
       - id: scan
         env:
           APP_DIR: ${{ vars.APP_DIR || '.' }}
@@ -58,6 +59,8 @@ jobs:
       - if: steps.open.outputs.count == '0'
         uses: actions/setup-node@v4
         with: { node-version: 20 }
+      - if: steps.open.outputs.count == '0'
+        run: pip install semgrep
       - name: Fix and open a PR
         if: steps.open.outputs.count == '0'
         env:

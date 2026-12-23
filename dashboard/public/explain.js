@@ -1,5 +1,10 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "SEM-001": {"what": "Text from a user travels into your database command.", "risk": "An attacker can read or delete data.", "fix": "Use placeholders."},
+ "SEM-002": {"what": "Text from a user is run as a command.", "risk": "An attacker can take over your server.", "fix": "Never run user text."},
+ "SEM-003": {"what": "A user can choose which address your server visits.", "risk": "Private systems can be reached.", "fix": "Allow only known addresses."},
+ "SEM-004": {"what": "A user can choose which file your server opens.", "risk": "Private files can be read.", "fix": "Allow only file names inside one folder."},
+ "SEM-005": {"what": "User text is shown on the page as it is.", "risk": "An attacker can run scripts in your visitors' browsers.", "fix": "Clean the text first."},
  "HIST-001": {"what": "A secret key is still saved in your project's old versions.", "risk": "Anyone who can see the repository can read it.", "fix": "Create a new key and switch off the old one."},
  "LIVE-003": {"what": "Your site also opens without the secure lock (HTTPS).", "risk": "Others on the same network can read or change the data.", "fix": "Send every visitor to https."},
  "LIVE-004": {"what": "Your site's security certificate is not valid.", "risk": "Browsers warn visitors and data may not be safe.", "fix": "Renew the certificate."},

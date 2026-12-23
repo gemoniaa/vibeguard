@@ -12,6 +12,7 @@ import { scanWeb } from "./scanners/web.js";
 import { scanServers } from "./scanners/servers.js";
 import { scanSaas } from "./scanners/saas.js";
 import { scanHistory } from "./scanners/history.js";
+import { scanSemgrep } from "./scanners/semgrep.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
@@ -56,6 +57,9 @@ let findings = passiveOnly ? [] : [
 let dnsRaw = null;
 
 if (!passiveOnly) {
+  const s = scanSemgrep(target, findings);
+  findings.push(...s.findings);
+  notes.push(...s.notes);
   const h = scanHistory(target);
   findings.push(...h.findings);
   notes.push(...h.notes);

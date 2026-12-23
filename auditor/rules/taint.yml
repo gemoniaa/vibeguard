@@ -1,0 +1,612 @@
+{
+ "rules": [
+  {
+   "id": "SEM-001-js",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input reaches a database query",
+   "languages": [
+    "javascript",
+    "typescript"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "req.query"
+    },
+    {
+     "pattern": "req.body"
+    },
+    {
+     "pattern": "req.params"
+    },
+    {
+     "pattern": "$REQ.json()"
+    },
+    {
+     "pattern": "$REQ.formData()"
+    },
+    {
+     "pattern": "$URL.searchParams.get(...)"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.query($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.execute($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.$queryRawUnsafe($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.raw($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "Number(...)"
+    },
+    {
+     "pattern": "parseInt(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-001-py",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input reaches a database query",
+   "languages": [
+    "python"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "request.args"
+    },
+    {
+     "pattern": "request.form"
+    },
+    {
+     "pattern": "request.json"
+    },
+    {
+     "pattern": "request.values"
+    },
+    {
+     "pattern": "request.get_json()"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.execute($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$DB.raw($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "text($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "int(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-002-js",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input reaches a system command or code runner",
+   "languages": [
+    "javascript",
+    "typescript"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "req.query"
+    },
+    {
+     "pattern": "req.body"
+    },
+    {
+     "pattern": "req.params"
+    },
+    {
+     "pattern": "$REQ.json()"
+    },
+    {
+     "pattern": "$REQ.formData()"
+    },
+    {
+     "pattern": "$URL.searchParams.get(...)"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "exec($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "execSync($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$CP.exec($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$CP.execSync($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "eval($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "new Function(..., $X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "Number(...)"
+    },
+    {
+     "pattern": "parseInt(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-002-py",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input reaches a system command or code runner",
+   "languages": [
+    "python"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "request.args"
+    },
+    {
+     "pattern": "request.form"
+    },
+    {
+     "pattern": "request.json"
+    },
+    {
+     "pattern": "request.values"
+    },
+    {
+     "pattern": "request.get_json()"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "os.system($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "subprocess.$F($X, ..., shell=True, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "eval($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "exec($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "int(...)"
+    },
+    {
+     "pattern": "shlex.quote(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-003-js",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input decides which web address the server visits",
+   "languages": [
+    "javascript",
+    "typescript"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "req.query"
+    },
+    {
+     "pattern": "req.body"
+    },
+    {
+     "pattern": "req.params"
+    },
+    {
+     "pattern": "$REQ.json()"
+    },
+    {
+     "pattern": "$REQ.formData()"
+    },
+    {
+     "pattern": "$URL.searchParams.get(...)"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "fetch($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "axios.$M($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "axios($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SEM-003-py",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input decides which web address the server visits",
+   "languages": [
+    "python"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "request.args"
+    },
+    {
+     "pattern": "request.form"
+    },
+    {
+     "pattern": "request.json"
+    },
+    {
+     "pattern": "request.values"
+    },
+    {
+     "pattern": "request.get_json()"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "requests.$M($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "urlopen($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "SEM-004-js",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input decides which file is opened",
+   "languages": [
+    "javascript",
+    "typescript"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "req.query"
+    },
+    {
+     "pattern": "req.body"
+    },
+    {
+     "pattern": "req.params"
+    },
+    {
+     "pattern": "$REQ.json()"
+    },
+    {
+     "pattern": "$REQ.formData()"
+    },
+    {
+     "pattern": "$URL.searchParams.get(...)"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "fs.$M($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$RES.sendFile($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "path.basename(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-004-py",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input decides which file is opened",
+   "languages": [
+    "python"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "request.args"
+    },
+    {
+     "pattern": "request.form"
+    },
+    {
+     "pattern": "request.json"
+    },
+    {
+     "pattern": "request.values"
+    },
+    {
+     "pattern": "request.get_json()"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "open($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "send_file($X, ...)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "os.path.basename(...)"
+    },
+    {
+     "pattern": "secure_filename(...)"
+    }
+   ]
+  },
+  {
+   "id": "SEM-005-js",
+   "mode": "taint",
+   "severity": "ERROR",
+   "message": "User input is shown on a page without cleaning (XSS)",
+   "languages": [
+    "javascript",
+    "typescript"
+   ],
+   "pattern-sources": [
+    {
+     "pattern": "req.query"
+    },
+    {
+     "pattern": "req.body"
+    },
+    {
+     "pattern": "req.params"
+    },
+    {
+     "pattern": "$REQ.json()"
+    },
+    {
+     "pattern": "$REQ.formData()"
+    },
+    {
+     "pattern": "$URL.searchParams.get(...)"
+    }
+   ],
+   "pattern-sinks": [
+    {
+     "patterns": [
+      {
+       "pattern": "$RES.send($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    },
+    {
+     "patterns": [
+      {
+       "pattern": "$RES.write($X)"
+      },
+      {
+       "focus-metavariable": "$X"
+      }
+     ]
+    }
+   ],
+   "pattern-sanitizers": [
+    {
+     "pattern": "escapeHtml(...)"
+    },
+    {
+     "pattern": "encodeURIComponent(...)"
+    },
+    {
+     "pattern": "JSON.stringify(...)"
+    },
+    {
+     "pattern": "Number(...)"
+    }
+   ]
+  }
+ ]
+}
