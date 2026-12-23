@@ -9,7 +9,8 @@ const PUBLIC_PREFIX = /^(NEXT_PUBLIC_|VITE_|REACT_APP_|PUBLIC_)/;
 const SENSITIVE = /(SECRET|SERVICE_ROLE|PRIVATE|PASSWORD|PASSWD|TOKEN|API_KEY|APIKEY)/i;
 const SAFE = /(ANON|PUBLISHABLE|PUBLIC_KEY|_URL$)/i;
 
-const KEY_PATTERNS = [
+export const KEY_PATTERNS = [
+  { re: /AKIA[0-9A-Z]{16}/g, sev: "CRITICAL", name: "AWS access key" },
   { re: /sk_live_[A-Za-z0-9_]{10,}/g, sev: "CRITICAL", name: "Live payment secret key" },
   { re: /sk_test_[A-Za-z0-9_]{10,}/g, sev: "HIGH", name: "Test payment secret key" },
   { re: /ghp_[A-Za-z0-9]{36}/g, sev: "CRITICAL", name: "GitHub personal access token" },
@@ -20,7 +21,7 @@ function isExposedVar(name) {
   return PUBLIC_PREFIX.test(name) && SENSITIVE.test(name) && !SAFE.test(name);
 }
 
-function jwtRole(token) {
+export function jwtRole(token) {
   try {
     const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
     return JSON.parse(Buffer.from(payload, "base64").toString("utf8")).role;

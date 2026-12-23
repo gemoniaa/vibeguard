@@ -11,7 +11,8 @@ import { scanHygiene } from "./scanners/hygiene.js";
 import { scanWeb } from "./scanners/web.js";
 import { scanServers } from "./scanners/servers.js";
 import { scanSaas } from "./scanners/saas.js";
-import { scanDeps } from "./scanners/deps.js";
+import { scanHistory } from "./scanners/history.js";
+import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
 import { detectStack } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
 import { checkLiveHeaders } from "./passive/headers.js";
@@ -50,13 +51,23 @@ let findings = passiveOnly ? [] : [
   ...scanWeb(target, files),
   ...scanServers(target, files),
   ...scanSaas(target, files),
+  ...scanSupplyChain(target, files),
 ];
 let dnsRaw = null;
+
+if (!passiveOnly) {
+  const h = scanHistory(target);
+  findings.push(...h.findings);
+  notes.push(...h.notes);
+}
 
 if (flag("deps") && !passiveOnly) {
   const d = scanDeps(target, files);
   findings.push(...d.findings);
   notes.push(...d.notes);
+  const py = await scanPyDeps(target, files);
+  findings.push(...py.findings);
+  notes.push(...py.notes);
 }
 
 // Optional passive checks (read-only: DNS lookups and one GET request)

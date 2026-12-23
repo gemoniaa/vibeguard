@@ -20,7 +20,7 @@ jobs:
       serious: ${{ steps.scan.outputs.serious }}
     steps:
       - uses: actions/checkout@v4
-        with: { path: app, persist-credentials: false }
+        with: { path: app, persist-credentials: false, fetch-depth: 0 }
       - uses: actions/checkout@v4
         with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
       - uses: actions/setup-node@v4
@@ -51,7 +51,7 @@ jobs:
           if [ "$n" != "0" ]; then echo "A VibeGuard PR is already open. Merge or close it first." >> "$GITHUB_STEP_SUMMARY"; fi
       - if: steps.open.outputs.count == '0'
         uses: actions/checkout@v4
-        with: { path: app, persist-credentials: false }
+        with: { path: app, persist-credentials: false, fetch-depth: 0 }
       - if: steps.open.outputs.count == '0'
         uses: actions/checkout@v4
         with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }

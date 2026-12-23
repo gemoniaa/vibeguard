@@ -1,5 +1,6 @@
 // AI fix for any stack. Works on a COPY, asks for small search/replace edits, and keeps a file
 // only if it still parses, the problem is gone on rescan and nothing new appeared.
+import { scanHistory } from "../../auditor/src/scanners/history.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -180,8 +181,12 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
     const k = `${f.rule}|${f.file}`;
     if (remaining.get(k) > 0) { remaining.set(k, remaining.get(k) - 1); left.push(f); } else fixed.push(f);
   }
-  left.push(...packages.findings.filter((f) => f.rule === "DEP-001"));
+  left.push(...packages.findings.filter((f) => /^DEP-00[12]$/.test(f.rule)));
   notes.push(...(packages.notes || []));
+  // The working copy has no .git, so old commits are read from the original project.
+  const history = scanHistory(src);
+  left.push(...history.findings);
+  notes.push(...history.notes);
   return { stack: before.stack, fixed, left, notes, out: dest };
 }
 

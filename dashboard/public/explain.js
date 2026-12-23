@@ -1,5 +1,11 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "HIST-001": {"what": "A secret key is still saved in your project's old versions.", "risk": "Anyone who can see the repository can read it.", "fix": "Create a new key and switch off the old one."},
+ "LIVE-003": {"what": "Your site also opens without the secure lock (HTTPS).", "risk": "Others on the same network can read or change the data.", "fix": "Send every visitor to https."},
+ "LIVE-004": {"what": "Your site's security certificate is not valid.", "risk": "Browsers warn visitors and data may not be safe.", "fix": "Renew the certificate."},
+ "DEP-002": {"what": "A Python package your app uses has a known security problem.", "risk": "Attackers already know how to use it.", "fix": "Update the package."},
+ "DEP-003": {"what": "No exact version is written for this package.", "risk": "A different or bad version may get installed later.", "fix": "Write the exact version."},
+ "ACT-001": {"what": "An outside tool in your automation can change without warning.", "risk": "If it is hacked, your secrets can be stolen.", "fix": "Lock it to one commit ID."},
  "SSRF-001": {"what": "Your server visits any address a user gives it.", "risk": "Attackers can reach your private systems.", "fix": "Allow only known addresses."},
  "PATH-001": {"what": "The user chooses which file your server opens.", "risk": "Private files can be read or changed.", "fix": "Allow only file names inside one folder."},
  "AI-001": {"what": "User text can rewrite your AI's instructions.", "risk": "The AI may leak data or misbehave.", "fix": "Keep user text separate from instructions."},

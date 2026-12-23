@@ -139,7 +139,7 @@ async function resolveTarget(o, emit, { clone }) {
   fs.rmSync(cloneDir, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(cloneDir), { recursive: true });
   const header = "AUTHORIZATION: basic " + Buffer.from(`x-access-token:${token}`).toString("base64");
-  const c = await run("git", ["clone", "--depth", "1", `https://github.com/${o.repo}.git`, cloneDir], {
+  const c = await run("git", ["clone", `https://github.com/${o.repo}.git`, cloneDir], {
     env: { GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: header },
   });
   if (c.code !== 0) throw new Error("git clone failed. Is Git installed and is the repo reachable?");

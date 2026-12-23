@@ -26,12 +26,25 @@ export function analyzeHeaders(url, h) {
   return out;
 }
 
-/** Passive, read-only: a single HEAD/GET request. */
-export async function checkLiveHeaders(url) {
-  const res = await fetch(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(10000) });
-  const h = Object.fromEntries([...res.headers.entries()].map(([k, v]) => [k.toLowerCase(), v]));
-  if (!url.startsWith("https://")) {
-    return analyzeHeaders(url, { ...h, "strict-transport-security": h["strict-transport-security"] });
+const live = (url, rule, title, fix) => finding({ category: CAT, rule, severity: "HIGH", title, file: `url:${url}`, line: 1, snippet: "", fix });
+
+/** Passive, read-only: GET requests only. */
+export async function checkLiveHeaders(url, fetchImpl = fetch) {
+  const get = (u, redirect) => fetchImpl(u, { method: "GET", redirect, signal: AbortSignal.timeout(10000) });
+  let res;
+  try {
+    res = await get(url, "follow");
+  } catch (e) {
+    if (!/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(e.cause?.code || "")) throw e;
+    return [live(url, "LIVE-004", `HTTPS certificate problem (${e.cause.code})`, "Renew or fix the certificate in your hosting settings.")];
   }
-  return analyzeHeaders(url, h);
+  const out = analyzeHeaders(url, Object.fromEntries([...res.headers.entries()].map(([k, v]) => [k.toLowerCase(), v])));
+  // Does the plain http address send visitors to https?
+  const plain = url.replace(/^https:/i, "http:");
+  try {
+    const r = await get(plain, "manual");
+    const moved = r.status >= 300 && r.status < 400 && /^https:/i.test(r.headers.get("location") || "");
+    if (!moved && r.status < 400) out.push(live(url, "LIVE-003", "Site also opens without HTTPS", "Redirect all http visits to https in your hosting settings."));
+  } catch { /* http is closed, which is safe */ }
+  return out;
 }

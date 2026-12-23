@@ -63,7 +63,7 @@ function clone(repo, token, dest) {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
   if (token) Object.assign(env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
     GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` });
-  const r = spawnSync("git", ["clone", "--quiet", "--depth", "1", `https://github.com/${repo}.git`, dest], { env, encoding: "utf8" });
+  const r = spawnSync("git", ["clone", "--quiet", `https://github.com/${repo}.git`, dest], { env, encoding: "utf8" });
   if (r.status !== 0) throw new Error("Could not download the repo. Check the name and your GITHUB_TOKEN.");
 }
 
