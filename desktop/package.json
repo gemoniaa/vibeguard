@@ -1,0 +1,14 @@
+{
+  "name": "vibeguard-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VibeGuard desktop app",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
