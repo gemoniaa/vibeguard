@@ -24,6 +24,7 @@ import { scanExtras } from "./scanners/extras.js";
 import { scanTemplates } from "./scanners/templates.js";
 import { scanGitleaks } from "./scanners/gitleaks.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
+import { buildAreas, urgent } from "./areas.js";
 import { detectStack, servesWeb } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
 import { checkLiveHeaders } from "./passive/headers.js";
@@ -145,6 +146,14 @@ const report = {
   dns: dnsRaw,
   notes,
   findings,
+  areas: buildAreas(findings, {
+    codeChecked: !passiveOnly && files.some((f) => /\.(js|jsx|ts|tsx|mjs|cjs|py|html|sql)$/.test(f)),
+    web: !passiveOnly && servesWeb(target, files),
+    depsRan: flag("deps"),
+    unchecked: stack.not_checked,
+    notes,
+  }),
+  urgent: urgent(findings),
 };
 
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -159,6 +168,8 @@ for (const f of findings) {
   console.log(`${f.id}  ${f.severity.padEnd(8)} ${f.file}:${f.line}  ${f.title}`);
 }
 for (const n of notes.filter((n) => !n.startsWith("WARNING"))) console.log(`\nNOTE: ${n}`);
+console.log("\nSecurity areas:");
+for (const a of report.areas) console.log(`  ${a.status.padEnd(13)} ${a.name}${a.count ? ` (${a.count})` : ""}`);
 console.log(`\nTotal: ${report.summary.total}  (CRITICAL ${counts.CRITICAL}, HIGH ${counts.HIGH}, MEDIUM ${counts.MEDIUM})`);
 console.log("By category: " + Object.entries(byCategory).map(([k, v]) => `${k}=${v}`).join(", "));
 console.log(`Saved: ${path.relative(process.cwd(), outFile)}\n`);

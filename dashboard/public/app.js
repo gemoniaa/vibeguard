@@ -203,6 +203,24 @@ function fixmatePanel(f) {
     h("div", { class: "fm-actions" }, select, gen, copyBtn, markBtn, rescan), note, area);
 }
 
+// ---------- security areas ----------
+function renderAreas() {
+  const box = $("areas");
+  clear(box);
+  const r = state.report;
+  box.hidden = !r?.areas;
+  if (box.hidden) return;
+  if (r.urgent.length) box.append(h("h3", { text: "Fix these first" }), h("ol", {}, r.urgent.map((u) => h("li", { text: `${u.title} (${u.file}:${u.line})` }))));
+  box.append(h("h3", { text: "15 security areas" }));
+  for (const a of r.areas) {
+    box.append(h("details", { class: "area" },
+      h("summary", {}, h("span", { class: `area-tag ${a.status.split(" ")[0].toLowerCase()}`, text: a.status }), h("span", { text: a.name }), a.count ? h("small", { text: `${a.count} found` }) : null),
+      a.note ? h("p", { text: a.note }) : null,
+      a.evidence.length ? h("ul", {}, a.evidence.map((e) => h("li", { text: e }))) : null,
+      a.manual ? h("p", {}, h("strong", { text: "Check yourself: " }), a.manual) : null));
+  }
+}
+
 // ---------- tests + diffs ----------
 function badge(v, flip, i) {
   const cls = v === "PASS" ? "pass" : v === "FAIL" ? "fail" : "none";
@@ -399,7 +417,7 @@ async function runAudit() {
       if (ev.type === "log") log(ev.line);
       if (ev.type === "gate") { $("gate-note").textContent = ev.text; log(`[gate] ${ev.text}`); }
       if (ev.type === "category") { progress[ev.id] = ev; renderSteps(state.categories, progress); }
-      if (ev.type === "report") { state.report = ev.report; state.filter = "ALL"; renderScore(); renderFilters(); renderFindings(); renderEdge(); }
+      if (ev.type === "report") { state.report = ev.report; state.filter = "ALL"; renderScore(); renderFilters(); renderAreas(); renderFindings(); renderEdge(); }
       if (ev.type === "error") { failed = true; formError(ev.message); setStatus("Error", "error"); log(`ERROR: ${ev.message}`); }
     });
   } catch (e) { failed = true; formError(e.message); setStatus("Error", "error"); }
@@ -505,7 +523,7 @@ async function init() {
   $("ai-hint").textContent = s.config.gemini ? "" : "(add GEMINI_API_KEY to .env)";
   $("pr-hint").textContent = s.config.github ? "" : "(add GITHUB_TOKEN to .env)";
   renderSteps(state.categories, {});
-  if (s.report) { state.report = s.report; renderScore(); renderFilters(); }
+  if (s.report) { state.report = s.report; renderScore(); renderFilters(); renderAreas(); }
   await refreshFixmate(); // loads the assistant list, then draws the findings
   if (s.patch) { state.patch = s.patch; renderTests(s.patch); renderDiffs(s.patch); $("patch-empty").hidden = true; }
   renderEdge();
