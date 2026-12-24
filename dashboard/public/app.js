@@ -138,6 +138,7 @@ function renderFindings() {
         info ? h("div", { class: "plain" }, plainRows(info).map(([l, t]) => h("div", {}, h("strong", { text: `${l}: ` }), t))) : null,
         f.snippet ? h("div", {}, h("div", { class: "lbl", text: "Code" }), h("pre", { text: f.snippet })) : null,
         h("div", {}, h("div", { class: "lbl", text: "How to fix" }), h("div", { text: f.fix })),
+        fixmatePanel(f),
         h("div", { class: "lbl", text: `${f.id} · ${f.rule}` }));
       const btn = h("button", { type: "button", "aria-expanded": "false", "aria-controls": id,
         onclick: () => { const open = btn.getAttribute("aria-expanded") === "true"; btn.setAttribute("aria-expanded", String(!open)); detail.hidden = open; } },
@@ -149,6 +150,57 @@ function renderFindings() {
       box.lastChild.style.setProperty("--i", String(Math.min(i++, 12)));
     }
   }
+}
+
+// ---------- FixMate ----------
+let fm = { assistants: [], marks: [] };
+let fmChoice = "cursor";
+const FM_TEXT = {
+  awaiting: ["Awaiting fix", "Change the code, then press Rescan / Verify Fix."],
+  resolved: ["Verified fixed", "The rescan no longer finds this."],
+  unresolved: ["Still there", "The rescan still finds this. Generate the prompt again for a stronger one."],
+  "not-checked": ["Not checked", "The tool that found this did not run in the last scan."],
+};
+async function fmCall(body) {
+  const res = await fetch("/api/fixmate", { method: "POST", headers: { "content-type": "application/json", "x-vibeguard": "1" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "FixMate failed");
+  return data;
+}
+async function refreshFixmate() {
+  try { fm = await fmCall({ action: "status" }); } catch { fm = { assistants: [], marks: [] }; }
+  renderFindings();
+  const box = $("fm-status");
+  clear(box);
+  box.hidden = !fm.marks.length;
+  for (const m of fm.marks) box.append(h("div", { class: "fm-row" }, h("span", { class: `fm-tag ${m.status}`, text: FM_TEXT[m.status][0] }), h("span", { text: `${m.title} · ${m.file}` }), h("small", { text: FM_TEXT[m.status][1] })));
+}
+function fixmatePanel(f) {
+  if (!fm.assistants.length) return null;
+  const select = h("select", { "aria-label": "AI assistant", onchange: () => (fmChoice = select.value) }, fm.assistants.map((a) => h("option", { value: a.id, text: a.label })));
+  select.value = fmChoice;
+  const area = h("textarea", { class: "fm-prompt", rows: "14", "aria-label": "Fix prompt", spellcheck: "false", hidden: true });
+  const note = h("div", { class: "lbl", role: "status" });
+  const generate = async () => {
+    try {
+      const data = await fmCall({ action: "prompt", id: f.id, assistant: select.value });
+      area.value = data.prompt;
+      area.hidden = copyBtn.hidden = markBtn.hidden = false;
+      gen.textContent = "Regenerate Prompt";
+      note.textContent = data.previous ? "Last fix did not work, so this prompt is stronger." : "Secrets are removed, but read it once before pasting.";
+    } catch (e) { note.textContent = e.message; }
+  };
+  const gen = h("button", { class: "btn small", type: "button", text: "Generate Fix Prompt", onclick: generate });
+  const copyBtn = h("button", { class: "btn small", type: "button", text: "Copy", hidden: true, onclick: () => copy(area.value, copyBtn) });
+  const markBtn = h("button", { class: "btn small", type: "button", text: "Mark as Awaiting Fix", hidden: true, onclick: async () => {
+    try { await fmCall({ action: "mark", id: f.id }); await refreshFixmate(); } catch (e) { note.textContent = e.message; }
+  } });
+  const rescan = h("button", { class: "btn small", type: "button", text: "Rescan / Verify Fix", onclick: runAudit });
+  const mine = fm.marks.find((m) => m.key === key(f));
+  return h("div", { class: "fixmate" },
+    h("div", { class: "lbl", text: "FixMate: paste this into your AI coding tool" }),
+    mine ? h("span", { class: `fm-tag ${mine.status}`, text: FM_TEXT[mine.status][0] }) : null,
+    h("div", { class: "fm-actions" }, select, gen, copyBtn, markBtn, rescan), note, area);
 }
 
 // ---------- tests + diffs ----------
@@ -353,7 +405,7 @@ async function runAudit() {
   } catch (e) { failed = true; formError(e.message); setStatus("Error", "error"); }
   state.busy = false;
   $("run-audit").disabled = false; $("run-patch").disabled = false;
-  if (!failed) setStatus("Audit done", "ok");
+  if (!failed) { await refreshFixmate(); setStatus("Audit done", "ok"); }
 }
 
 async function runPatch() {
@@ -454,7 +506,7 @@ async function init() {
   $("pr-hint").textContent = s.config.github ? "" : "(add GITHUB_TOKEN to .env)";
   renderSteps(state.categories, {});
   if (s.report) { state.report = s.report; renderScore(); renderFilters(); }
-  renderFindings();
+  await refreshFixmate(); // loads the assistant list, then draws the findings
   if (s.patch) { state.patch = s.patch; renderTests(s.patch); renderDiffs(s.patch); $("patch-empty").hidden = true; }
   renderEdge();
 }

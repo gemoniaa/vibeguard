@@ -233,3 +233,14 @@ input::placeholder { color: #51615c; }
 #fix-report p { margin: 0 0 6px; overflow-wrap: anywhere; }
 #fix-report .item { margin-top: 10px; }
 #fix-report a { color: var(--accent); }
+
+/* FixMate */
+.fixmate { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.fm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fm-actions select { background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.fm-prompt { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 12px/1.5 var(--mono); resize: vertical; }
+.fm-status { display: grid; gap: 8px; padding: 12px; margin-bottom: 12px; }
+.fm-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.fm-tag { justify-self: start; border: 1px solid var(--line); border-radius: 99px; padding: 1px 10px; font-size: 12px; color: var(--medium); }
+.fm-tag.resolved { color: var(--pass); }
+.fm-tag.unresolved { color: var(--critical); }

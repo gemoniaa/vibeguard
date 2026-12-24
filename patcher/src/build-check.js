@@ -38,7 +38,7 @@ export function buildCheck(dir, log = console.log) {
 
 /** Plain-English verdict comparing the app before and after the fix. */
 export function verdict(before, after) {
-  if (after === "pass") return "✅ The app still builds and its tests pass after the fix.";
+  if (after === "pass") return "✅ The app still builds after the fix (and its tests pass, if it has any).";
   if (after === "none") return "⚠️ This app has no build or test step, so the fix could NOT be checked. Try it yourself before merging.";
   if (before === "fail") return "⚠️ The app already failed to build BEFORE the fix (it may need settings that are not available here). The fix is NOT verified.";
   return "❌ The app builds without the fix but FAILS with it. Do not merge this pull request.";

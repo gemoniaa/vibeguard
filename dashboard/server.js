@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { loadEnv } from "../auditor/src/util.js";
 import { checkGithub } from "../patcher/src/github.js";
+import { ASSISTANTS, buildPrompt, mark, verify } from "../patcher/src/fixmate.js";
 import { previewCloudflare, applyPlan, describePlan } from "../patcher/src/cloudflare.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -158,6 +159,7 @@ async function auditJob(o, emit) {
   if (o.url) args.push("--url", o.url);
   const result = await run(process.execPath, args, { cwd: path.join(repoRoot, "auditor"), onLine: (line) => emit({ type: "log", line }) });
   if (result.code !== 0) throw new Error("Auditor failed. See the log tab");
+  fs.writeFileSync(projectFile, JSON.stringify({ project: o.mode === "demo" ? "demo-app" : o.mode === "repo" ? `${o.repo}/${o.appDir}` : o.url || o.domain, dir }));
   const report = readJson(path.join(dataDir, "findings.json"));
   const passive = !dir;
   for (const cat of CATEGORIES) {
@@ -222,6 +224,38 @@ function listPatches() {
   try { return fs.readdirSync(patchesDir).filter((f) => /^[\w.-]+$/.test(f)); } catch { return []; }
 }
 
+// ---------- FixMate ----------
+const marksFile = path.join(dataDir, "fixmate.json");
+const projectFile = path.join(dataDir, "last-project.json");
+
+function fixmate(body) {
+  const report = readJson(path.join(dataDir, "findings.json"));
+  const last = readJson(projectFile);
+  const assistants = Object.entries(ASSISTANTS).map(([id, [label]]) => ({ id, label }));
+  if (!report || !last) {
+    if (body.action === "status") return { assistants, marks: [] };
+    throw new Error("Run an audit first");
+  }
+  const marks = readJson(marksFile) || [];
+  const finding = report.findings.find((f) => f.id === body.id);
+  if (body.action === "prompt" || body.action === "mark") {
+    if (!finding) throw new Error("That issue is no longer in the latest scan");
+    const record = mark(finding, report, last.project);
+    const old = marks.find((m) => m.project === record.project && m.key === record.key);
+    if (body.action === "mark") {
+      fs.writeFileSync(marksFile, JSON.stringify([...marks.filter((m) => m !== old), record], null, 2));
+      return { ok: true };
+    }
+    const assistant = Object.hasOwn(ASSISTANTS, body.assistant) ? body.assistant : "other";
+    const previous = !!old && verify(old, report, last.project) === "unresolved";
+    return { prompt: buildPrompt({ finding, root: last.dir, assistant, stack: report.stack?.detected, previous }), previous };
+  }
+  return {
+    assistants,
+    marks: marks.filter((m) => m.project === last.project).map((m) => ({ key: m.key, title: m.title, file: m.file, status: verify(m, report, last.project) })),
+  };
+}
+
 // ---------- http ----------
 const server = http.createServer(async (req, res) => {
   secure(res);
@@ -259,6 +293,13 @@ const server = http.createServer(async (req, res) => {
         if (body?.id !== plan.id) return sendJson(res, 409, { error: "Rules changed since the preview. Preview again." });
         return sendJson(res, 200, { lines: await applyPlan({ ...cfg, plan }) });
       } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
+    if (req.method === "POST" && url.pathname === "/api/fixmate") {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      try { return sendJson(res, 200, fixmate((await readBody(req)) || {})); }
+      catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
     if (req.method === "POST" && url.pathname === "/api/github/check") {
       if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
