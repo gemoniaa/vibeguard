@@ -1,5 +1,11 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "SESS-001": {"what": "Your login pass is stored where page scripts can read it.", "risk": "One bad script can take over user accounts.", "fix": "Store it in a protected cookie."},
+ "SESS-002": {"what": "A login stays valid for a very long time.", "risk": "A stolen login keeps working for months.", "fix": "Make logins expire sooner."},
+ "RESET-001": {"what": "A secret code is created in a predictable way.", "risk": "An attacker can guess it and take an account.", "fix": "Use a secure random generator."},
+ "RESET-002": {"what": "A password reset link has no expiry.", "risk": "An old email can be used to take the account.", "fix": "Expire the link after a short time."},
+ "LOGIN-006": {"what": "The login error reveals whether an email is registered.", "risk": "Attackers can collect your users' emails.", "fix": "Use one message for both cases."},
+ "VERIFY-001": {"what": "New accounts are not asked to confirm their email.", "risk": "Anyone can sign up with someone else's email.", "fix": "Turn on email confirmation."},
  "LOGIN-005": {"what": "Passwords are saved exactly as typed.", "risk": "A database leak exposes every password.", "fix": "Save only a hashed form."},
  "LEAK-001": {"what": "A secret key or password is stored in your project.", "risk": "Anyone who sees the code can use it.", "fix": "Replace the key and keep it outside the code."},
  "NOSQL-001": {"what": "Text from a user is run inside your database.", "risk": "Data can be read or destroyed.", "fix": "Compare fields normally."},

@@ -17,6 +17,7 @@ import { scanErrors } from "./scanners/errors.js";
 import { scanTrust } from "./scanners/trust.js";
 import { scanConfig } from "./scanners/config.js";
 import { scanAccess } from "./scanners/access.js";
+import { scanSession } from "./scanners/session.js";
 import { scanLogin } from "./scanners/login.js";
 import { scanDesign } from "./scanners/design.js";
 import { scanLogs } from "./scanners/logs.js";
@@ -69,6 +70,7 @@ let findings = passiveOnly ? [] : [
   ...scanConfig(target, files),
   ...scanAccess(target, files),
   ...scanLogin(target, files),
+  ...scanSession(target, files),
   ...scanLogs(target, files),
   ...scanExtras(target, files),
   ...scanTemplates(target, files),
