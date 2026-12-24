@@ -1,4 +1,5 @@
 import path from "node:path";
+import { servesWeb } from "../stack.js";
 import { read, rel, lineOf, lineText, stripJsComments, finding } from "../util.js";
 
 const CAT = "rate-limit-ddos";
@@ -36,7 +37,7 @@ export function scanEdge(root, files) {
   const anchorText = anchor ? read(anchor) : "";
   const anchorLine = anchor ? Math.max(1, lineOf(anchorText, anchorText.search(/nextConfig|module\.exports|export default/) )) : 1;
 
-  for (const h of REQUIRED_HEADERS) {
+  for (const h of servesWeb(root, files) ? REQUIRED_HEADERS : []) {
     if (configured.has(h.name)) continue;
     out.push(finding({
       category: CAT, rule: "EDGE-001", severity: h.severity,

@@ -24,7 +24,7 @@ import { scanExtras } from "./scanners/extras.js";
 import { scanTemplates } from "./scanners/templates.js";
 import { scanGitleaks } from "./scanners/gitleaks.js";
 import { scanDeps, scanPyDeps, scanSupplyChain } from "./scanners/deps.js";
-import { detectStack } from "./stack.js";
+import { detectStack, servesWeb } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
 import { checkLiveHeaders } from "./passive/headers.js";
 
@@ -152,11 +152,13 @@ fs.writeFileSync(outFile, JSON.stringify(report, null, 2));
 
 console.log(`\nVibeGuard audit of "${report.target}"\n`);
 if (!passiveOnly) console.log(`Stack: ${stack.detected.join(", ") || "unknown"}\n`);
-if (stack.not_checked.length) notes.push(`NOT checked (no rules yet for): ${stack.not_checked.join(", ")}`);
+if (stack.not_checked.length) notes.unshift(`WARNING: ${stack.not_checked.join(", ")} code was NOT checked (no rules yet). Few findings does not mean it is safe.`);
+if (!passiveOnly && !servesWeb(target, files)) notes.unshift("WARNING: no website or server found in this project, so website checks were skipped.");
+for (const n of notes.filter((n) => n.startsWith("WARNING"))) console.log(`${n}\n`);
 for (const f of findings) {
   console.log(`${f.id}  ${f.severity.padEnd(8)} ${f.file}:${f.line}  ${f.title}`);
 }
-for (const n of notes) console.log(`\nNOTE: ${n}`);
+for (const n of notes.filter((n) => !n.startsWith("WARNING"))) console.log(`\nNOTE: ${n}`);
 console.log(`\nTotal: ${report.summary.total}  (CRITICAL ${counts.CRITICAL}, HIGH ${counts.HIGH}, MEDIUM ${counts.MEDIUM})`);
 console.log("By category: " + Object.entries(byCategory).map(([k, v]) => `${k}=${v}`).join(", "));
 console.log(`Saved: ${path.relative(process.cwd(), outFile)}\n`);

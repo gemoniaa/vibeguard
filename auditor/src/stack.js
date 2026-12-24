@@ -11,6 +11,27 @@ const PY = { flask: "Flask", fastapi: "FastAPI", django: "Django" };
 // Languages we can see but do not check yet. Reported so nobody assumes they are safe.
 const UNCHECKED = { ".php": "PHP", ".rb": "Ruby", ".go": "Go", ".java": "Java", ".cs": "C#", ".dart": "Dart", ".kt": "Kotlin", ".swift": "Swift", ".rs": "Rust" };
 
+const SERVER_DEPS = ["next", "react", "vue", "svelte", "@angular/core", "express", "fastify", "hono", "koa", "@nestjs/core", "nuxt", "astro", "vite"];
+const HOSTING = /^(next\.config\.\w+|vercel\.json|netlify\.toml|_headers)$/;
+const NOT_A_SITE = /(^|\/)(target|build|reports?|coverage|tests?|cypress|fixtures|docs?|node_modules)\//i;
+
+/** True when the project serves a website or API. Test-automation and library projects do not. */
+export function servesWeb(root, files) {
+  return files.some((f) => {
+    const r = path.relative(root, f).split(path.sep).join("/");
+    const base = path.basename(f);
+    if (HOSTING.test(base)) return true;
+    if (/\.(html|php|ejs|hbs|jsx|tsx|vue|svelte)$/.test(base)) return !NOT_A_SITE.test(r);
+    if (base === "package.json") {
+      try { return SERVER_DEPS.some((d) => JSON.parse(read(f)).dependencies?.[d]); } catch { return false; }
+    }
+    if (base === "requirements.txt" || base === "pyproject.toml") return /flask|fastapi|django/i.test(read(f));
+    if (/\.(js|mjs|cjs|ts)$/.test(base)) return !NOT_A_SITE.test(r) && /\bcreateServer\s*\(/.test(read(f));
+    if (base.endsWith(".py")) return /^\s*(from|import)\s+(flask|fastapi|django|http\.server)\b/m.test(read(f));
+    return false;
+  });
+}
+
 /** Work out what a project is built with. Deterministic: reads manifests and file names only. */
 export function detectStack(files) {
   const found = new Set();

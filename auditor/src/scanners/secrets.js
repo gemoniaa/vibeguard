@@ -17,6 +17,11 @@ export const KEY_PATTERNS = [
   { re: /AIza[0-9A-Za-z_-]{35}/g, sev: "HIGH", name: "Google API key" },
 ];
 
+// A literal password or token written into a settings file.
+const CONFIG_FILE = /(^|\.)(config|settings)\.(js|jsx|ts|mjs|cjs|json|ya?ml)$|^(config|settings)[\w.-]*\.(js|ts|json|ya?ml)$/i;
+const LITERAL = /["']?\b\w*(password|passwd|secret|api_?key|auth_?token|access_?token)["']?\s*[:=]\s*(["'`])([^"'`\n$]{4,})\2/gi;
+const NOT_REAL = /dummy|placeholder|example|your[-_ ]|xxxx|changeme|<.*>|\*\*\*|^(password|secret|token)$/i;
+
 function isExposedVar(name) {
   return PUBLIC_PREFIX.test(name) && SENSITIVE.test(name) && !SAFE.test(name);
 }
@@ -97,6 +102,20 @@ export function scanSecrets(root, files) {
           title: `Hardcoded secret: ${p.name}`,
           file: r, line, snippet: lineText(text, line).replace(m[0], "<redacted>"),
           fix: "Remove from source, rotate the key, and load it from environment variables.",
+        }));
+      }
+    }
+    if (CONFIG_FILE.test(base)) {
+      for (const m of text.matchAll(LITERAL)) {
+        if (NOT_REAL.test(m[3])) continue;
+        const line = lineOf(text, m.index);
+        if (flaggedLines.has(`${r}:${line}`)) continue;
+        flaggedLines.add(`${r}:${line}`);
+        out.push(finding({
+          category: CAT, rule: "SECRET-006", severity: "HIGH",
+          title: "Password or token written directly in a config file",
+          file: r, line, snippet: lineText(text, line).replace(m[3], "<redacted>"),
+          fix: "Move the value to an environment variable (.env, not committed) and change the password.",
         }));
       }
     }

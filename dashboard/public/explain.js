@@ -221,6 +221,11 @@ export const EXPLAIN = {
   "risk": "Anyone who sees the code can use it.",
   "fix": "Move it to .env and make a new key."
  },
+ "SECRET-006": {
+  "what": "A password or token is typed directly into a settings file.",
+  "risk": "Anyone who can see your code can use it to log in.",
+  "fix": "Move it to a .env file and change the password."
+ },
  "SECRET-004": {
   "what": "The database master key is written in your code.",
   "risk": "It gives full control of your database.",
