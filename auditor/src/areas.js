@@ -10,10 +10,10 @@ const AREAS = [
   ["injection", "Injection (SQL, NoSQL, commands, files)", /^(INJ|NOSQL|SSTI|XXE|SSRF|PATH|SEM)-/, null],
   ["browser", "XSS, CSRF & browser protection", /^(XSS|CSRF|TPL|SRI)-|^EDGE-|^LIVE-001/, null],
   ["abuse", "Rate limiting & abuse", /^(RATE|BOT|DOS)-/, null],
-  ["data", "Data protection & encryption", /^(TLS|DNS)-|^LIVE-00[2-4]/, "Check that the live site is HTTPS only and that you store no more personal data than you need."],
+  ["data", "Data protection & encryption", /^(TLS|DNS|PRIV)-|^LIVE-00[2-4]/, "Check that the live site is HTTPS only and that you store no more personal data than you need."],
   ["upload", "File uploads", /^UPL-/, "Upload a wrong file type and a very large file. Both must be refused."],
   ["dependencies", "Outside packages", /^(DEP|ACT)-/, null],
-  ["server", "Server & cloud configuration", /^CORS-|^LIVE-005|^ERR-003/, "Check your hosting and cloud dashboards: public storage, extra permissions, debug settings."],
+  ["server", "Server & cloud configuration", /^(CORS|CONF)-|^LIVE-005|^ERR-003/, "Check your hosting and cloud dashboards: public storage, extra permissions, debug settings."],
   ["logging", "Logging, monitoring & recovery", /^(LOG|ALERT|BKP|ERR)-|^PAGE-/, "Restore a backup into a test database, and check that an alert really reaches you."],
   ["ai", "AI & prompt injection", /^AI-/, "Try to make your AI feature reveal its instructions or another user's data."],
 ];

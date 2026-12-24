@@ -1,5 +1,12 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "UPL-003": {"what": "Uploaded files keep the visitor's chosen name.", "risk": "Important files can be overwritten.", "fix": "Rename every upload."},
+ "UPL-004": {"what": "Files in this storage can be opened by anyone.", "risk": "Private documents and photos can leak.", "fix": "Make the storage private."},
+ "PRIV-001": {"what": "Your database keeps card numbers.", "risk": "A leak exposes your customers' cards.", "fix": "Let the payment company store cards."},
+ "PRIV-002": {"what": "Some data travels without encryption.", "risk": "Others on the network can read it.", "fix": "Use https."},
+ "CONF-001": {"what": "Your server runs as the administrator.", "risk": "A break-in gets full control.", "fix": "Run it as a normal user."},
+ "CONF-002": {"what": "Your database password is very simple.", "risk": "It can be guessed quickly.", "fix": "Use a long random password."},
+ "CONF-003": {"what": "Visitors can download your original code.", "risk": "Attackers can study it for weak spots.", "fix": "Switch source maps off."},
  "ADMIN-002": {"what": "Only the page decides who is an admin.", "risk": "Someone can skip the page and use admin actions.", "fix": "Check on the server too."},
  "IDOR-002": {"what": "Your server trusts the user number sent by the visitor.", "risk": "Anyone can act as another user.", "fix": "Use the logged-in user's id."},
  "API-005": {"what": "Your app may send a user's full record to the browser.", "risk": "Private fields can be read by others.", "fix": "Send only what the page needs."},
