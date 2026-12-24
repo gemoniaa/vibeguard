@@ -7,6 +7,6 @@
   "scripts": {
     "audit": "node src/index.js --target ../demo-app --out ../data/findings.json",
     "audit:full": "node src/index.js --target ../demo-app --out ../data/findings.json --domain --url http://localhost:3000",
-    "test": "node --test test/checks.test.js test/stacks.test.js test/explain.test.js test/packages.test.js test/history.test.js test/semgrep.test.js test/errors.test.js test/trust.test.js test/config.test.js test/access.test.js test/login.test.js test/design.test.js test/logs.test.js test/extras.test.js test/benchmark.test.js test/gitleaks.test.js test/scope.test.js test/areas.test.js test/session.test.js"
+    "test": "node --test test/checks.test.js test/stacks.test.js test/explain.test.js test/packages.test.js test/history.test.js test/semgrep.test.js test/errors.test.js test/trust.test.js test/config.test.js test/access.test.js test/login.test.js test/design.test.js test/logs.test.js test/extras.test.js test/benchmark.test.js test/gitleaks.test.js test/scope.test.js test/areas.test.js test/session.test.js test/authz.test.js"
   }
 }

@@ -4,7 +4,7 @@ const AREAS = [
   ["auth", "Login & authentication", /^(LOGIN|MFA|AUTH|RESET|VERIFY)-|^CRYPTO-/, "Try signup, login, password reset and email verification yourself on the running app."],
   ["authz", "Authorization (who can see what)", /^(IDOR|ADMIN|SAAS)-|^API-003|^DES-00[1-3]/, "Log in as two different users and try to open each other's data (npm run access-test)."],
   ["database", "Database rules", /^(RLS|FB)-/, null],
-  ["api", "API security", /^API-00[124]|^(DATA|HOOK|REDIR)-|^PAY-|^DES-00[4-6]/, "Send wrong and unexpected input to each endpoint and check it is refused."],
+  ["api", "API security", /^API-00[12456]|^(DATA|HOOK|REDIR)-|^PAY-|^DES-00[4-6]/, "Send wrong and unexpected input to each endpoint and check it is refused."],
   ["secrets", "API keys & secrets", /^(SECRET|LEAK|HIST)-/, null],
   ["session", "Sessions & tokens", /^(COOKIE|SESS)-|^LIVE-006/, "Log out, then try the old session or token again. It must be refused."],
   ["injection", "Injection (SQL, NoSQL, commands, files)", /^(INJ|NOSQL|SSTI|XXE|SSRF|PATH|SEM)-/, null],

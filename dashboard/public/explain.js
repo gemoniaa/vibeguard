@@ -1,5 +1,9 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "ADMIN-002": {"what": "Only the page decides who is an admin.", "risk": "Someone can skip the page and use admin actions.", "fix": "Check on the server too."},
+ "IDOR-002": {"what": "Your server trusts the user number sent by the visitor.", "risk": "Anyone can act as another user.", "fix": "Use the logged-in user's id."},
+ "API-005": {"what": "Your app may send a user's full record to the browser.", "risk": "Private fields can be read by others.", "fix": "Send only what the page needs."},
+ "API-006": {"what": "What visitors type is saved without being checked.", "risk": "Bad or huge data can break your app.", "fix": "Check the input before saving."},
  "SESS-001": {"what": "Your login pass is stored where page scripts can read it.", "risk": "One bad script can take over user accounts.", "fix": "Store it in a protected cookie."},
  "SESS-002": {"what": "A login stays valid for a very long time.", "risk": "A stolen login keeps working for months.", "fix": "Make logins expire sooner."},
  "RESET-001": {"what": "A secret code is created in a predictable way.", "risk": "An attacker can guess it and take an account.", "fix": "Use a secure random generator."},
