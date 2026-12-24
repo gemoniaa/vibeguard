@@ -62,3 +62,17 @@ test("Ollama can do the fix, on this computer only", async (t) => {
   assert.match(url, /127\.0\.0\.1:11434\/api\/generate/);
   assert.throws(() => aiConfig("other"), /gemini/);
 });
+
+test("rejected: fix that imports a package the app does not have", async (t) => {
+  const { known, checkImports } = await import("../src/imports.js");
+  const { target } = setup(t);
+  fs.writeFileSync(path.join(target, "package.json"), '{"dependencies":{"next":"14"}}');
+  fs.writeFileSync(path.join(target, "lib.js"), "export const a = 1;\n");
+  const have = known(target);
+  const check = (code, file = "r.js") => checkImports(file, "", code, have);
+  assert.throws(() => check('import { z } from "zod";'), /not installed/);
+  assert.throws(() => check('const x = require("./missing");'), /does not exist/);
+  assert.throws(() => check("import bleach\n", "v.py"), /does not use/);
+  check('import { NextResponse } from "next/server";\nimport fs from "node:fs";\nimport { a } from "./lib";\nimport b from "@/x";');
+  check("import os\nfrom html import escape\n", "v.py");
+});

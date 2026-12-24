@@ -1,5 +1,6 @@
 // AI fix for any stack. Works on a COPY, asks for small search/replace edits, and keeps a file
 // only if it still parses, the problem is gone on rescan and nothing new appeared.
+import { known, checkImports } from "./imports.js";
 import { scanGitleaks } from "../../auditor/src/scanners/gitleaks.js";
 import { scanHistory } from "../../auditor/src/scanners/history.js";
 import fs from "node:fs";
@@ -27,6 +28,7 @@ const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "venv", 
 const MAX_BYTES = 200_000;
 const OLLAMA_MAX_BYTES = 60_000; // local models have a much smaller memory for text
 const SYSTEM = `You fix security problems in one source file of any tech stack.
+Never add a new package or library: use only what the file or project already has.
 Return ONLY a JSON array of edits: [{"find":"exact text copied from the file","replace":"new text"}].
 Each "find" must appear exactly once in the file. Make the smallest change that fixes the listed problems.
 Keep behaviour the same. Do not add new dependencies, network calls or comments about yourself.
@@ -144,6 +146,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
     notes.push("Added vercel.json with security headers. They work only when the site is hosted on Vercel.");
   }
 
+  const have = known(dest);
   for (const [file, problems] of byFile) {
     const full = path.join(dest, file);
     if (!fs.existsSync(full)) continue;
@@ -159,6 +162,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
         const reply = await (config.provider === "ollama" ? ollamaGenerate : geminiGenerate)({ ...config, system: SYSTEM, fetchImpl, prompt: `File: ${file}\nProblems:\n${list}\n${feedback}\n\nFile contents:\n${original}` });
         const next = applyEdits(original.replace(/\r\n/g, "\n"), JSON.parse(reply));
         checkCandidate(file, original, next);
+        checkImports(file, original, next, have);
         fs.writeFileSync(full, next);
         const after = audit(dest).findings;
         const was = tally(current), now = tally(after);
