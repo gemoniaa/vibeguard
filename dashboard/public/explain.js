@@ -1,5 +1,10 @@
 // Plain-English explanations. Written by hand so they are free and always the same.
 export const EXPLAIN = {
+ "DEP-004": {"what": "An outside package has no fixed version.", "risk": "A bad update can reach your app unnoticed.", "fix": "Pin the version."},
+ "DEP-005": {"what": "The exact package versions are not recorded.", "risk": "Your live app may run different code.", "fix": "Save the lock file."},
+ "LOG-004": {"what": "Everything a visitor sends is written to your logs.", "risk": "Passwords can end up in log files.", "fix": "Log less."},
+ "AI-005": {"what": "Your AI feature is open to everyone.", "risk": "Strangers can run up your bill.", "fix": "Ask users to log in."},
+ "AI-006": {"what": "Your app has no plan for when the AI is down.", "risk": "Users see a crash.", "fix": "Show a fallback message."},
  "UPL-003": {"what": "Uploaded files keep the visitor's chosen name.", "risk": "Important files can be overwritten.", "fix": "Rename every upload."},
  "UPL-004": {"what": "Files in this storage can be opened by anyone.", "risk": "Private documents and photos can leak.", "fix": "Make the storage private."},
  "PRIV-001": {"what": "Your database keeps card numbers.", "risk": "A leak exposes your customers' cards.", "fix": "Let the payment company store cards."},
