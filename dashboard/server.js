@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { loadEnv } from "../auditor/src/util.js";
 import { checkGithub } from "../patcher/src/github.js";
+import { readSpecs, recommend, MODELS } from "../patcher/src/hardware.js";
+import { localStatus, pullModel } from "../patcher/src/local-ai.js";
+import { addScan, readHistory, summaries, reportHtml } from "./history.js";
+import { installOllama, ollamaInstalled, removeInstaller } from "../patcher/src/ollama-setup.js";
 import { ASSISTANTS, buildPrompt, mark, verify } from "../patcher/src/fixmate.js";
 import { previewCloudflare, applyPlan, describePlan } from "../patcher/src/cloudflare.js";
 
@@ -17,6 +21,7 @@ const PORT = Number(process.env.DASHBOARD_PORT || 4173);
 const HOST = "127.0.0.1";
 const dataDir = path.join(repoRoot, "data");
 const patchesDir = path.join(dataDir, "patches");
+const historyFile = path.join(dataDir, "history.json");
 const pub = path.join(here, "public");
 const auditorIndex = path.join(repoRoot, "auditor/src/index.js");
 const patcherDir = path.join(repoRoot, "patcher");
@@ -60,7 +65,7 @@ function readBody(req) {
 
 // ---------- input validation ----------
 function cleanInput(raw) {
-  const o = { mode: "demo", repo: "", appDir: ".", domain: "", url: "", ai: false, openPr: false };
+  const o = { mode: "demo", repo: "", appDir: ".", domain: "", url: "", ai: false, openPr: false, agent: "gemini" };
   const mode = String(raw.mode || "demo");
   if (!["demo", "repo", "passive"].includes(mode)) throw new Error("Invalid mode");
   o.mode = mode;
@@ -84,6 +89,8 @@ function cleanInput(raw) {
     o.url = u.href;
   }
   o.ai = raw.ai === true;
+  if (raw.agent === "ollama") o.agent = "ollama";
+  if (o.agent === "ollama" && /^[\w.:/-]{1,100}$/.test(raw.model || "")) o.model = raw.model;
   o.openPr = raw.openPr === true;
   if (mode === "repo" && !o.repo) throw new Error("Enter a repository (owner/repo)");
   if (mode === "passive" && !o.domain && !o.url) throw new Error("Enter a domain or URL");
@@ -159,8 +166,11 @@ async function auditJob(o, emit) {
   if (o.url) args.push("--url", o.url);
   const result = await run(process.execPath, args, { cwd: path.join(repoRoot, "auditor"), onLine: (line) => emit({ type: "log", line }) });
   if (result.code !== 0) throw new Error("Auditor failed. See the log tab");
-  fs.writeFileSync(projectFile, JSON.stringify({ project: o.mode === "demo" ? "demo-app" : o.mode === "repo" ? `${o.repo}/${o.appDir}` : o.url || o.domain, dir }));
+  const project = o.mode === "demo" ? "demo-app" : o.mode === "repo" ? `${o.repo}/${o.appDir}` : o.url || o.domain;
+  fs.writeFileSync(projectFile, JSON.stringify({ project, dir }));
   const report = readJson(path.join(dataDir, "findings.json"));
+  const scan = addScan(historyFile, project.replace(/\/\.$/, ""), report);
+  report.scan = { id: scan.id, gone: scan.gone, fresh: scan.fresh };
   const passive = !dir;
   for (const cat of CATEGORIES) {
     const skipped = passive && cat.id !== "anti-phishing-hygiene" && cat.id !== "rate-limit-ddos";
@@ -203,11 +213,12 @@ async function patchJob(o, emit) {
 async function fixRepoJob(o, emit) {
   const report = path.join(dataDir, "fix-report.md");
   fs.rmSync(report, { force: true });
-  const args = [path.join(patcherDir, "src/secure.js"), "--dir", cloneDir, "--app", o.appDir, "--repo", o.repo];
+  const args = [path.join(patcherDir, "src/secure.js"), "--dir", cloneDir, "--app", o.appDir, "--repo", o.repo, "--agent", o.agent];
   if (o.openPr) args.push("--pr");
   let reason = "";
   const res = await run(process.execPath, args, {
     cwd: patcherDir,
+    env: o.model ? { OLLAMA_MODEL: o.model } : {},
     onLine: (line) => {
       emit({ type: "log", line });
       const stopped = line.match(/^Stopped: (.+)/);
@@ -273,6 +284,70 @@ const server = http.createServer(async (req, res) => {
         categories: CATEGORIES,
         config: { gemini: !!process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.startsWith("your-"), github: !!t && !t.startsWith("your-") },
       });
+    }
+    if (req.method === "GET" && url.pathname === "/api/local-ai") {
+      const [status, specs] = await Promise.all([localStatus(), readSpecs()]);
+      return sendJson(res, 200, { ...status, specs, suggestion: recommend(specs), models: MODELS, canInstall: process.platform === "win32", installed: ollamaInstalled() });
+    }
+    if (req.method === "POST" && url.pathname === "/api/local-ai/pull") {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      const body = (await readBody(req)) || {};
+      // only models from our own list can be downloaded
+      const model = MODELS.find((m) => m.name === body.model)?.name;
+      if (!model) return sendJson(res, 400, { error: "Unknown model" });
+      if (busy) return sendJson(res, 409, { error: "A job is already running" });
+      busy = true;
+      res.writeHead(200, { "content-type": "text/event-stream", connection: "keep-alive" });
+      const emit = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+      const abort = new AbortController();
+      res.on("close", () => abort.abort());
+      try {
+        await pullModel(model, (p) => emit({ type: "progress", ...p }), { signal: abort.signal });
+        emit({ type: "end", ok: true });
+      } catch (e) {
+        emit({ type: "error", message: e.message });
+      } finally {
+        busy = false;
+        res.end();
+      }
+      return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/local-ai/cancel-install") {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      removeInstaller();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method === "POST" && url.pathname === "/api/local-ai/install") {
+      if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      if (busy) return sendJson(res, 409, { error: "A job is already running" });
+      busy = true;
+      res.writeHead(200, { "content-type": "text/event-stream", connection: "keep-alive" });
+      const emit = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+      const abort = new AbortController();
+      res.on("close", () => abort.abort());
+      try {
+        await installOllama((p) => emit({ type: "progress", ...p }), { signal: abort.signal });
+        emit({ type: "end", ok: true });
+      } catch (e) {
+        emit({ type: "error", message: e.message });
+      } finally {
+        busy = false;
+        res.end();
+      }
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/history") return sendJson(res, 200, { scans: summaries(readHistory(historyFile)) });
+    if (req.method === "GET" && url.pathname.startsWith("/api/report/")) {
+      const scan = readHistory(historyFile).find((e) => e.id === url.pathname.slice("/api/report/".length));
+      if (!scan) return sendJson(res, 404, { error: "Not found" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-disposition": `attachment; filename="vibeguard-report-${scan.at.slice(0, 10)}.html"`, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
+      return res.end(reportHtml(scan));
     }
     if (req.method === "GET" && url.pathname.startsWith("/api/patches/")) {
       const name = decodeURIComponent(url.pathname.slice("/api/patches/".length));

@@ -20,6 +20,23 @@
       <p class="lead">Free. Runs on your computer.</p>
       <label for="repo">Your GitHub project</label>
       <input id="repo" placeholder="username/project" autocomplete="off" spellcheck="false">
+      <label for="agent">AI used for fixing</label>
+      <select id="agent"><option value="gemini">Google Gemini (online)</option><option value="ollama">On my computer (Ollama, unlimited)</option></select>
+      <p id="agent-note" class="lead" role="status"></p>
+      <div id="local" class="item" hidden>
+        <p id="local-pc" class="where"></p>
+        <p id="local-pick"></p>
+        <label for="local-model">Model to use</label>
+        <select id="local-model"></select>
+        <p id="local-warn" class="where"></p>
+        <a id="local-install" class="small" href="https://ollama.com/download" target="_blank" rel="noopener" hidden>Get Ollama</a>
+        <button id="local-setup" class="small" type="button" hidden>Install Ollama</button>
+        <button id="local-download" class="small" type="button" hidden>Download</button>
+        <button id="local-cancel" class="small" type="button" hidden>Cancel</button>
+        <button id="local-refresh" class="small" type="button">Check again</button>
+        <progress id="local-progress" max="100" value="0" hidden></progress>
+        <p id="local-status" role="status"></p>
+      </div>
       <button id="check" class="big" type="button">Check my app</button>
       <button id="sample" class="link" type="button">Or try it on a sample app</button>
     </section>
@@ -37,16 +54,22 @@
       <p id="detail" class="lead"></p>
       <button id="fix" class="big" type="button">Fix my app</button>
       <a id="pr" class="big" target="_blank" rel="noopener" hidden>Review the fix on GitHub</a>
+      <a id="report" class="small" download hidden>Download report</a>
       <button id="again" class="link" type="button">Check again</button>
       <div id="list"></div>
     </section>
 
     <p id="error" class="error" role="alert" hidden></p>
 
+    <section id="history" hidden>
+      <h2>Past checks</h2>
+      <div id="scans"></div>
+    </section>
+
     <section id="help">
       <h2>Help</h2>
       <p><b>Your GitHub project</b> needs a one-time setup: your GitHub and Gemini keys in the <code>.env</code> file. The sample app needs nothing.</p>
-      <p>When the AI fixes a GitHub project, code from the affected files is sent to Google Gemini. Files containing secrets are not sent.</p>
+      <p>With Gemini, code from the affected files is sent to Google. With Ollama, the AI runs on your computer. In both cases, a GitHub project is still downloaded from and sent back to GitHub. Files containing secrets are never given to the AI.</p>
       <p>No tool can promise your app is 100% secure.</p>
     </section>
   </main>

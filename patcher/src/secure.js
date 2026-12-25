@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadEnv, walk, rel } from "../../auditor/src/util.js";
 import { fixProject, toMarkdown, aiConfig } from "./fix-any.js";
+import { localStatus } from "./local-ai.js";
 import { openPullRequest } from "./pr.js";
 import { checkDomainDns } from "../../auditor/src/passive/dns.js";
 import { checkLiveHeaders } from "../../auditor/src/passive/headers.js";
@@ -89,6 +90,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     const [owner, repo] = repoName.split("/");
     const config = aiConfig(arg("agent"));
+    if (config.provider === "ollama") {
+      const local = await localStatus();
+      if (!local.ok) throw new Error(local.message);
+      config.model = local.model;
+      console.log(`Local mode: ${local.model}. Your code is not sent to any AI service.`);
+    }
     const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true, url: arg("url"), domain: arg("domain") });
     const report = path.join(repoRoot, "data/fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });
