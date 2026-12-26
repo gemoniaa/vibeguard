@@ -46,11 +46,13 @@
           </div>
           <button id="sample" class="link" type="button">Try it on a sample app first</button>
         </div>
-        <p class="lead">Fixes are made by: <b id="ai-name">Google Gemini</b> <button type="button" class="link" data-view="ai">Change</button></p>
+        <p class="lead">Fixes are made by: <b id="ai-name">Online AI</b> <button type="button" class="link" data-view="ai">Change</button></p>
       </section>
 
       <section id="working" hidden aria-live="polite">
-        <div class="spinner" aria-hidden="true"></div>
+        <svg id="done-tick" class="tick" viewBox="0 0 52 52" aria-hidden="true" hidden><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg>
+        <p id="percent" class="count">0%</p>
+        <progress id="work-bar" max="100" value="0" aria-label="Progress"></progress>
         <h2 id="working-title">Checking your app</h2>
         <p id="working-step" class="lead">This usually takes a short while.</p>
       </section>
@@ -62,16 +64,6 @@
           <h2 id="verdict"></h2>
           <p id="detail" class="lead"></p>
           <button id="fix" class="big" type="button">Fix my app</button>
-          <a id="pr" class="big" target="_blank" rel="noopener" hidden>Accept the fix on GitHub</a>
-          <div id="how" class="steps" hidden>
-            <b>How to accept the fix</b>
-            <ol>
-              <li>Press <b>Accept the fix on GitHub</b>. A page opens in your browser.</li>
-              <li>Scroll down and press the green <b>Merge pull request</b> button. <span class="tip" tabindex="0" data-tip="A pull request is a suggested change. Merge means: add it to your project.">?</span></li>
-              <li>Press <b>Confirm merge</b>. The fix is now in your project.</li>
-              <li>Test your app, then press <b>Check again</b> here.</li>
-            </ol>
-          </div>
           <div id="rest-box" hidden>
             <label for="rest-ai">1. Choose your AI tool <span class="tip" tabindex="0" data-tip="The tool you build your app with. The prompt is written for it.">?</span></label>
             <select id="rest-ai"></select>
@@ -87,6 +79,17 @@
         <div id="list"></div>
         <details id="checked" class="item" hidden><summary>What was checked</summary><div id="areas"></div></details>
       </section>
+      <div id="guard" class="card" hidden>
+        <p id="guard-status" role="status"></p>
+        <details id="guard-changes" class="item" hidden><summary>See what changes</summary><div id="guard-files"></div></details>
+        <p class="actions">
+          <button id="accept" class="big" type="button" hidden>Accept fix</button>
+          <button id="undo" class="small" type="button" hidden>Undo last fix</button>
+        </p>
+        <label class="switch"><input id="protect" type="checkbox"> Check every push <span class="tip" tabindex="0" data-tip="A push is when new code is saved to GitHub. VibeGuard then checks it, even when your computer is off." aria-label="A push is when new code is saved to GitHub. VibeGuard then checks it, even when your computer is off.">?</span></label>
+        <label class="switch"><input id="automerge" type="checkbox"> Add tested fixes by itself <span class="tip" tabindex="0" data-tip="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you." aria-label="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you.">?</span></label>
+        <p id="guard-note" class="where" role="alert"></p>
+      </div>
     </div>
 
     <div id="view-history" class="view" hidden>
@@ -99,7 +102,7 @@
       <h1>AI setup</h1>
       <div class="card">
         <label for="agent">AI that fixes your code <span class="tip" tabindex="0" data-tip="Google Gemini works online. Ollama runs the AI on your own computer, so your code is not sent to an AI company." aria-label="Google Gemini works online. Ollama runs the AI on your own computer, so your code is not sent to an AI company.">?</span></label>
-        <select id="agent"><option value="gemini">Google Gemini (online)</option><option value="ollama">On my computer (Ollama)</option></select>
+        <select id="agent"><option value="gemini">Online AI (best first, switches by itself)</option><option value="ollama">On my computer (Ollama)</option></select>
         <p id="agent-note" class="lead" role="status"></p>
         <div id="local" hidden>
           <p id="local-pc" class="where"></p>
@@ -116,16 +119,25 @@
           <p id="local-status" role="status"></p>
         </div>
       </div>
+      <div class="card">
+        <p><b>Online AI keys</b> <span class="tip" tabindex="0" data-tip="A key is a password that lets VibeGuard use an AI service. Add one or more. When one reaches its limit, the next one is used." aria-label="A key is a password that lets VibeGuard use an AI service. Add one or more. When one reaches its limit, the next one is used.">?</span></p>
+        <label for="k1">NVIDIA <a href="https://build.nvidia.com" target="_blank" rel="noopener">Get a key</a></label><input id="k1" type="password" data-key="NVIDIA_API_KEY" autocomplete="off">
+        <label for="k2">Google Gemini <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a key</a></label><input id="k2" type="password" data-key="GEMINI_API_KEY" autocomplete="off">
+        <label for="k3">OpenRouter <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a></label><input id="k3" type="password" data-key="OPENROUTER_API_KEY" autocomplete="off">
+        <button id="save-keys" class="small" type="button">Save keys</button>
+        <p id="keys-note" role="status"></p>
+        <p class="where">Your code is sent to the service whose key is used. Free plans may keep it or learn from it, and NVIDIA's free plan is for testing only.</p>
+      </div>
     </div>
 
     <div id="view-help" class="view" hidden>
       <h1>Help</h1>
       <div class="card">
         <p><b>1. Check.</b> Type your GitHub project and press Check my app.</p>
-        <p><b>2. Fix.</b> Press Fix my app, then accept the fix on GitHub.</p>
+        <p><b>2. Fix.</b> Press Fix my app, then press Accept fix.</p>
         <p><b>3. The rest.</b> Copy the prompt, paste it into your AI tool, then check again.</p>
-        <p>For your own project, sign in with GitHub. Fixes with Google Gemini also need a Gemini key in the <code>.env</code> file. The sample app needs nothing.</p>
-        <p>With Gemini, code from the affected files is sent to Google. With Ollama, the AI runs on your computer. In both cases, a GitHub project is still downloaded from and sent back to GitHub. Files containing secrets are never given to the AI.</p>
+        <p>For your own project, sign in with GitHub. Online fixes also need at least one key on the AI setup page. The sample app needs nothing.</p>
+        <p>With online AI, your project code (not files with secrets) is sent to the AI service. With Ollama, the AI runs on your computer. In both cases, a GitHub project is still downloaded from and sent back to GitHub. Files containing secrets are never given to the AI.</p>
         <p>No tool can promise your app is 100% secure.</p>
       </div>
     </div>
@@ -133,5 +145,6 @@
 
   <div id="toast" role="status" hidden></div>
   <script type="module" src="simple.js"></script>
+<script type="module" src="guard.js"></script>
 </body>
 </html>

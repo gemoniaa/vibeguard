@@ -1,0 +1,130 @@
+// Accept a fix, undo it, and switch auto-protect on or off, all through the GitHub API.
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const CHECK = "VibeGuard build check";
+export const WORKFLOW = ".github/workflows/vibeguard-protect.yml";
+/** Changes to these are never merged by themselves. */
+const SENSITIVE = /auth|log-?in|session|password|pay|checkout|billing|stripe|razorpay|middleware|admin|\.sql$|prisma|migration|supabase|firestore|\.rules$|package(-lock)?\.json$|requirements\.txt$|vercel\.json$|next\.config|\.env|^\.github\//i;
+export const MAX_AUTO_FILES = 5;
+export function needsPerson(files) {
+  if (files.length > MAX_AUTO_FILES) return `it changes ${files.length} files`;
+  const risky = files.filter((f) => SENSITIVE.test(f));
+  return risky.length ? `it touches login, payment, database or settings files (${risky.join(", ")})` : "";
+}
+
+const api = (octokit, repository) => {
+  const [owner, repo] = repository.split("/");
+  return async (route, params = {}) => (await octokit.request(route, { owner, repo, ...params })).data;
+};
+const ours = (pr, repository) => pr.head.ref.startsWith("vibeguard/") && pr.head.repo?.full_name === repository;
+const missing = (e) => { if (e.status === 404) return null; throw e; };
+
+export async function fixStatus(octokit, repository) {
+  const call = api(octokit, repository);
+  const open = (await call("GET /repos/{owner}/{repo}/pulls", { state: "open", per_page: 30 })).find((p) => ours(p, repository));
+  const installed = !!(await call("GET /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW }).catch(missing));
+  const auto = (await call("GET /repos/{owner}/{repo}/actions/variables/{name}", { name: "VIBEGUARD_AUTO_MERGE" }).catch(() => null))?.value === "true";
+  let pending = null;
+  if (open) {
+    const files = (await call("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { pull_number: open.number, per_page: 100 }));
+    const state = (await call("GET /repos/{owner}/{repo}/commits/{ref}/status", { ref: open.head.sha })).statuses.find((s) => s.context === CHECK)?.state;
+    const check = { success: "passed", failure: "failed", error: "unchecked", pending: "waiting" }[state] || (installed ? "waiting" : "unchecked");
+    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, warning: needsPerson(files.map((f) => f.filename)),
+      files: files.map((f) => ({ name: f.filename, patch: (f.patch || "").slice(0, 4000) })) };
+  }
+  const merged = (await call("GET /repos/{owner}/{repo}/pulls", { state: "closed", sort: "updated", direction: "desc", per_page: 30 }))
+    .filter((p) => p.merged_at && ours(p, repository)).sort((a, b) => b.merged_at.localeCompare(a.merged_at))[0];
+  let last = null;
+  if (merged) {
+    const recent = await call("GET /repos/{owner}/{repo}/commits", { per_page: 50 });
+    if (!recent.some((c) => c.commit.message.includes(`Undo VibeGuard fix #${merged.number} `))) last = { number: merged.number, url: merged.html_url, when: merged.merged_at };
+  }
+  return { pending, last, installed, auto };
+}
+
+/** Merges only the exact version that was checked. `untested` is the person's explicit choice. */
+export async function acceptFix(octokit, repository, { number, sha, untested = false }) {
+  const { pending } = await fixStatus(octokit, repository);
+  if (!pending || pending.number !== number || pending.sha !== sha) throw new Error("The fix changed. Look at it again.");
+  if (pending.check === "failed") throw new Error("Not merged: your app fails to build or test with this fix.");
+  if (pending.check === "waiting") throw new Error("Not merged yet: the check is still running. Try again in a few minutes.");
+  if (pending.check !== "passed" && !untested) throw new Error("Not merged: this fix could not be tested.");
+  await api(octokit, repository)("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", { pull_number: number, sha, merge_method: "squash" });
+}
+
+/** A new commit that puts the fixed files back. Nothing in the history is deleted. */
+export async function undoFix(octokit, repository, number) {
+  const call = api(octokit, repository);
+  const pr = await call("GET /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number });
+  if (!pr.merged_at || !ours(pr, repository)) throw new Error("That is not a merged VibeGuard fix.");
+  const fix = await call("GET /repos/{owner}/{repo}/commits/{ref}", { ref: pr.merge_commit_sha });
+  const branch = pr.base.ref;
+  const head = (await call("GET /repos/{owner}/{repo}/git/ref/{ref}", { ref: `heads/${branch}` })).object.sha;
+  const tree = async (commit) => {
+    const sha = (await call("GET /repos/{owner}/{repo}/git/commits/{commit_sha}", { commit_sha: commit })).tree.sha;
+    const t = await call("GET /repos/{owner}/{repo}/git/trees/{tree_sha}", { tree_sha: sha, recursive: "1" });
+    if (t.truncated) throw new Error("This project is too large to undo from here. Use Revert on GitHub.");
+    return { sha, files: new Map(t.tree.map((x) => [x.path, x])) };
+  };
+  const before = await tree(fix.parents[0].sha), now = await tree(head);
+  const restore = fix.files.map((f) => {
+    if (now.files.get(f.filename)?.sha !== (f.status === "removed" ? undefined : f.sha)) throw new Error(`Not undone: ${f.filename} was changed after the fix. Use Revert on GitHub.`);
+    const old = before.files.get(f.filename);
+    return { path: f.filename, type: "blob", mode: old?.mode || "100644", sha: old?.sha || null };
+  });
+  // auto-merge goes off first, so the same fix cannot come straight back
+  await setVariable(call, "VIBEGUARD_AUTO_MERGE", "false").catch(() => {});
+  const next = await call("POST /repos/{owner}/{repo}/git/trees", { base_tree: now.sha, tree: restore });
+  const commit = await call("POST /repos/{owner}/{repo}/git/commits", { message: `Undo VibeGuard fix #${number} [vibeguard undo]`, tree: next.sha, parents: [head] });
+  await call("PATCH /repos/{owner}/{repo}/git/refs/{ref}", { ref: `heads/${branch}`, sha: commit.sha });
+}
+
+async function setVariable(call, name, value) {
+  try { await call("PATCH /repos/{owner}/{repo}/actions/variables/{name}", { name, value }); }
+  catch (e) { if (e.status !== 404) throw e; await call("POST /repos/{owner}/{repo}/actions/variables", { name, value }); }
+}
+
+async function seal(publicKey, value) {
+  const sodium = createRequire(import.meta.url)("libsodium-wrappers");
+  await sodium.ready;
+  const key = sodium.from_base64(publicKey, sodium.base64_variants.ORIGINAL);
+  return sodium.to_base64(sodium.crypto_box_seal(sodium.from_string(value), key), sodium.base64_variants.ORIGINAL);
+}
+
+export async function setProtection(octokit, repository, { on, auto = false, appDir = ".", keys = {}, tool = "gemoniaa/vibeguard", encrypt = seal }) {
+  const call = api(octokit, repository);
+  const existing = await call("GET /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW }).catch(missing);
+  try {
+    if (!on) {
+      await setVariable(call, "VIBEGUARD_AUTO_MERGE", "false");
+      if (existing) await call("DELETE /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW, sha: existing.sha, message: "Turn off VibeGuard auto-protect [vibeguard undo]" });
+      return;
+    }
+    if (!Object.keys(keys).length) throw new Error("Add at least one AI key on the AI setup page first.");
+    for (const [n, v] of [["VIBEGUARD_REPO", tool], ["APP_DIR", appDir], ["VIBEGUARD_AUTO_MERGE", String(!!auto)]]) await setVariable(call, n, v);
+    const pub = await call("GET /repos/{owner}/{repo}/actions/secrets/public-key");
+    for (const [name, value] of Object.entries(keys)) {
+      await call("PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}", { secret_name: name, encrypted_value: await encrypt(pub.key, value), key_id: pub.key_id });
+    }
+    await call("PUT /repos/{owner}/{repo}/actions/permissions/workflow", { default_workflow_permissions: "read", can_approve_pull_request_reviews: true });
+    const content = fs.readFileSync(path.join(here, "../templates/ci/vibeguard-protect.yml"), "utf8");
+    if (!existing || Buffer.from(existing.content, "base64").toString() !== content) {
+      await call("PUT /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW, sha: existing?.sha, message: "Turn on VibeGuard auto-protect", content: Buffer.from(content).toString("base64") });
+    }
+  } catch (e) {
+    if (e.status === 403 || (e.status === 404 && /workflow|contents/i.test(e.message))) {
+      throw new Error("GitHub did not allow it. Sign out, sign in again (this adds the new permission), then retry.");
+    }
+    throw e;
+  }
+}
+
+export async function client(token) {
+  if (!token) throw new Error("Sign in with GitHub first.");
+  const { Octokit } = await import("@octokit/rest");
+  return new Octokit({ auth: token, log: { debug() {}, info() {}, warn() {}, error() {} } });
+}

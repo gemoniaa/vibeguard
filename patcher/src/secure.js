@@ -47,6 +47,9 @@ export async function assertCanWrite(octokit, owner, repo) {
   try { await octokit.git?.createBlob?.({ owner, repo, content: "vibeguard", encoding: "utf-8" }); } catch (e) { throw friendly(e); }
 }
 
+// Progress lines for the desktop app; silent on the command line.
+const step = (percent, text) => process.env.VG_PROGRESS && console.log(`PROGRESS ${percent}|${text}`);
+
 export async function securePr({ src, appDir = ".", owner, repo, config, octokit, fetchImpl, log, deps, url, domain }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-fix-"));
   try {
@@ -60,6 +63,7 @@ export async function securePr({ src, appDir = ".", owner, repo, config, octokit
     result.notes.push(...live.notes);
     let pr = null;
     if (octokit && files.length) {
+      step(94, "Sending the fix to GitHub");
       pr = await openPullRequest({ octokit, owner, repo, files, title: "VibeGuard: security fixes (needs testing)", body: toMarkdown(result).slice(0, 60000) })
         .catch((e) => { throw friendly(e); });
     }

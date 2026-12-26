@@ -1,3 +1,4 @@
+import { showGuard } from "./guard.js";
 // The simple screen: check, fix, check again. All text is added with textContent.
 import { EXPLAIN } from "./explain.js";
 
@@ -36,7 +37,12 @@ function view(name) {
 }
 for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => view(b.dataset.view));
 
-function show(id) { for (const s of ["start", "working", "results"]) $(s).hidden = s !== id; }
+function show(id) {
+  for (const s of ["start", "working", "results"]) $(s).hidden = s !== id;
+  if (id === "working") $("guard").hidden = true;
+  else if (id === "start" && $("repo").value) showGuard($("repo").value);
+  else if (id === "results") showGuard(target?.mode === "repo" ? target.repo : "");
+}
 function fail(message) {
   $("error").textContent = message; $("error").hidden = !message;
   if (message) $("error").scrollIntoView({ block: "nearest" });
@@ -51,6 +57,30 @@ async function call(path, body, signal) {
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Something went wrong.");
   return res;
 }
+// ---------- the waiting screen ----------
+const STAGES = { 1: [10, "Testing the app before changing it"], 2: [35, "Writing the fixes"], 3: [75, "Testing the fixes"], 4: [88, "Adding the final safety files"], 5: [95, "Saving the changes"] };
+function progress(percent, text) {
+  const value = Math.max(percent, Number($("work-bar").value));
+  $("work-bar").value = value; $("percent").textContent = `${value}%`;
+  if (text) $("working-step").textContent = text;
+}
+function startProgress(title, text) {
+  $("working-title").textContent = title;
+  $("done-tick").setAttribute("hidden", ""); $("percent").hidden = false;
+  $("work-bar").value = 0; progress(2, text);
+}
+async function finishProgress() {
+  progress(100, "Done");
+  $("percent").hidden = true; $("done-tick").removeAttribute("hidden");
+  await new Promise((r) => setTimeout(r, 1200));
+}
+function fromEngine(line) {
+  const step = line.match(/^PROGRESS (\d+)\|(.+)/) || null;
+  if (step) return progress(Number(step[1]), step[2]);
+  const stage = line.match(/^\[([1-5])\/5\]/);
+  if (stage) progress(...STAGES[stage[1]]);
+}
+
 async function job(path, body, on, signal) {
   const reader = (await call(path, body, signal)).body.getReader();
   const dec = new TextDecoder();
@@ -64,6 +94,8 @@ async function job(path, body, on, signal) {
       const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
       if (!chunk.startsWith("data: ")) continue;
       const ev = JSON.parse(chunk.slice(6));
+      if (ev.type === "log") fromEngine(ev.line);
+      if (ev.type === "gate") progress(ev.status === "ok" ? 15 : 5, ev.text);
       if (ev.type === "error") error = ev.message; else on(ev);
     }
   }
@@ -117,15 +149,15 @@ async function renderList(findings) {
 async function check(next) {
   target = next;
   fail(""); show("working");
-  $("rest").hidden = true; $("rest-box").hidden = true; $("how").hidden = true;
-  $("working-title").textContent = "Checking your app";
+  $("rest").hidden = true; $("rest-box").hidden = true;
+  startProgress("Checking your app", "Getting started");
   let report = null;
   try {
     await job("/api/audit", { ...target, appDir: "." }, (ev) => {
-      if (ev.type === "gate") $("working-step").textContent = ev.text;
       if (ev.type === "report") report = ev.report;
     });
     const n = report.summary.total;
+    await finishProgress();
     const skipped = report.areas.filter((a) => a.status === "NOT VERIFIED").length;
     headline(n, n ? `problem${n === 1 ? "" : "s"} found` : "No problems found",
       `${report.summary.CRITICAL} urgent. ${skipped} of 15 areas could not be fully checked (open "What was checked" below).`);
@@ -134,7 +166,7 @@ async function check(next) {
       return el("div", { className: `status ${a.status.split(" ")[0]}` }, el("span", { textContent: AREA_NAMES[a.id] || a.name }), el("span", {}, el("b", { textContent: label }), hint([why, a.note, a.manual].filter(Boolean).join(" "))));
     }));
     $("checked").hidden = !report.areas.length;
-    $("fix").hidden = !n; $("fix").disabled = false; $("pr").hidden = true;
+    $("fix").hidden = !n; $("fix").disabled = false;
     found = report.findings;
     const { id, gone, fresh } = report.scan;
     if (gone !== null) $("detail").textContent += ` Since your last check: ${gone} no longer found, ${fresh} new.`;
@@ -174,8 +206,7 @@ async function fix() {
   const repo = target.mode === "repo";
   if (repo && !confirm("VibeGuard will open a pull request on your GitHub project. Your code does not change until you accept it. Continue?")) return;
   fail(""); show("working");
-  $("working-title").textContent = "Fixing your app";
-  $("working-step").textContent = "This can take a few minutes. Keep this window open.";
+  startProgress("Fixing your app", "Getting started. Keep this window open.");
   let patch = null, pr = "", passed = null, result = null;
   try {
     await job("/api/patch", { ...target, appDir: ".", openPr: repo, agent: $("agent").value, model: chosen }, (ev) => {
@@ -184,13 +215,13 @@ async function fix() {
       if (ev.type === "pr") pr = ev.url;
       if (ev.type === "fix-result") result = ev;
     });
+    if (repo ? result : passed !== false && patch) await finishProgress();
     if (repo) {
       if (!result) throw new Error("The fix did not finish. Please try again.");
       $("fix").hidden = true;
       const left = result.left.length;
       showFixed(result.fixed, result.fixed + left);
-      $("detail").textContent = pr ? "1. Accept the fix on GitHub.  2. Test your app.  3. Paste the prompt for the rest into your AI tool." : "No code was changed automatically. Use the prompt below.";
-      if (pr) { $("pr").href = pr; $("pr").hidden = false; $("how").hidden = false; }
+      $("detail").textContent = pr ? "Check the fix below, accept it, then test your app." : "No code was changed automatically. Use the prompt below.";
       showRest(left);
       $("list").replaceChildren(...result.left.map((f) => el("div", { className: "item" },
         el("p", { textContent: EXPLAIN[f.rule]?.what || f.title }),
@@ -352,7 +383,7 @@ const download = () => transfer({ button: "local-download", path: "/api/local-ai
 const setupOllama = () => transfer({ button: "local-setup", path: "/api/local-ai/install", body: {}, question: $("local-setup").textContent === "Start Ollama" ? "" : "Install Ollama on this computer? VibeGuard downloads it (about 2 GB) from Ollama's official GitHub page, checks the signature and installs it.", label: "Downloading Ollama", done: "Ollama is ready." });
 $("local-setup").addEventListener("click", setupOllama);
 $("agent").addEventListener("change", () => {
-  $("ai-name").textContent = $("agent").value === "ollama" ? "AI on your computer (Ollama)" : "Google Gemini";
+  $("ai-name").textContent = $("agent").value === "ollama" ? "AI on your computer (Ollama)" : "Online AI";
   localSetup();
 });
 $("home").addEventListener("click", () => { fail(""); show("start"); });

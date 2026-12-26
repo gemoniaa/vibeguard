@@ -33,6 +33,8 @@ import { detectStack, servesWeb } from "./stack.js";
 import { checkDomainDns } from "./passive/dns.js";
 import { checkLiveHeaders } from "./passive/headers.js";
 
+// Progress lines for the desktop app; silent on the command line.
+const step = (percent, text) => process.env.VG_PROGRESS && console.log(`PROGRESS ${percent}|${text}`);
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.resolve(here, "../../.env"));
 
@@ -57,6 +59,7 @@ const ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
 const files = passiveOnly ? [] : walk(target);
 const notes = [];
 const stack = detectStack(files);
+  step(45, "Reading your code for security problems");
 let findings = passiveOnly ? [] : [
   ...scanSecrets(target, files),
   ...scanRls(target, files),
@@ -90,6 +93,7 @@ if (!passiveOnly) {
   const s = scanSemgrep(target, findings);
   findings.push(...s.findings);
   notes.push(...s.notes);
+  step(70, "Looking through old versions of your code");
   const h = scanHistory(target);
   findings.push(...h.findings);
   notes.push(...h.notes);
@@ -99,6 +103,7 @@ if (!passiveOnly) {
 }
 
 if (flag("deps") && !passiveOnly) {
+  step(80, "Checking the outside packages you use");
   const d = scanDeps(target, files);
   findings.push(...d.findings);
   notes.push(...d.notes);
@@ -140,6 +145,7 @@ findings = findings
 
 const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
 const byCategory = {};
+step(95, "Preparing your results");
 for (const f of findings) {
   counts[f.severity]++;
   byCategory[f.category] = (byCategory[f.category] || 0) + 1;

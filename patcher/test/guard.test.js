@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { acceptFix, undoFix, fixStatus, setProtection, needsPerson } from "../src/protect.js";
+import { chainGenerate, restAll } from "../src/chain.js";
+import { checkConnections, surface, notesFor } from "../src/map.js";
+
+const repo = "me/app";
+function fake({ state = "success", changed = "new" } = {}) {
+  const calls = [];
+  const pr = { number: 3, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
+  const request = async (route, p) => {
+    calls.push([route, p]);
+    const gone = () => { throw Object.assign(new Error("Not Found"), { status: 404 }); };
+    const data = {
+      "GET /repos/{owner}/{repo}/pulls": p.state === "open" ? [pr] : [pr],
+      "GET /repos/{owner}/{repo}/pulls/{pull_number}": pr,
+      "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": [{ filename: "a.js" }],
+      "GET /repos/{owner}/{repo}/commits/{ref}/status": { statuses: state ? [{ context: "VibeGuard build check", state }] : [] },
+      "GET /repos/{owner}/{repo}/commits": [],
+      "GET /repos/{owner}/{repo}/commits/{ref}": { parents: [{ sha: "p" }], files: [{ filename: "a.js", status: "modified", sha: "new" }] },
+      "GET /repos/{owner}/{repo}/git/ref/{ref}": { object: { sha: "h2" } },
+      "GET /repos/{owner}/{repo}/git/commits/{commit_sha}": { tree: { sha: `t-${p.commit_sha}` } },
+      "GET /repos/{owner}/{repo}/git/trees/{tree_sha}": { tree: [{ path: "a.js", mode: "100644", sha: p.tree_sha === "t-p" ? "old" : changed }] },
+      "GET /repos/{owner}/{repo}/actions/secrets/public-key": { key: "k", key_id: "1" },
+    }[route];
+    if (route.startsWith("GET") && !data) gone();
+    return { data: data ?? { sha: "s" } };
+  };
+  return { octokit: { request }, calls, did: (start) => calls.filter(([r]) => r.startsWith(start)) };
+}
+
+test("only a checked fix is merged without an explicit choice", async () => {
+  for (const [state, ok] of [["success", true], ["failure", false], ["pending", false], ["error", false]]) {
+    const f = fake({ state });
+    const run = acceptFix(f.octokit, repo, { number: 3, sha: "h" });
+    if (ok) await run; else await assert.rejects(run);
+    assert.equal(f.did("PUT").length, ok ? 1 : 0, state);
+  }
+  await assert.rejects(acceptFix(fake({ state: "failure" }).octokit, repo, { number: 3, sha: "h", untested: true }));
+  await assert.rejects(acceptFix(fake().octokit, repo, { number: 3, sha: "other" }));
+  assert.equal((await fixStatus(fake({ state: null }).octokit, repo)).pending.check, "unchecked");
+});
+
+test("undo restores the old file and refuses if it changed since", async () => {
+  const f = fake();
+  await undoFix(f.octokit, repo, 3);
+  assert.equal(f.did("POST /repos/{owner}/{repo}/git/trees")[0][1].tree[0].sha, "old");
+  const edited = fake({ changed: "edited" });
+  await assert.rejects(undoFix(edited.octokit, repo, 3), /changed after/);
+  assert.equal(edited.did("PATCH /repos/{owner}/{repo}/git/refs").length, 0);
+});
+
+test("auto-protect installs the workflow with keys sealed, auto-merge off by default", async () => {
+  const f = fake();
+  await setProtection(f.octokit, repo, { on: true, keys: { GEMINI_API_KEY: "plain" }, encrypt: async () => "sealed" });
+  assert.ok(!JSON.stringify(f.calls).includes("plain"));
+  assert.ok(f.calls.some(([, p]) => p.name === "VIBEGUARD_AUTO_MERGE" && p.value === "false"));
+  assert.equal(f.did("PUT /repos/{owner}/{repo}/contents").length, 1);
+  assert.equal(needsPerson(["lib/util.js"]), "");
+  assert.ok(needsPerson(["app/api/login/route.js"]));
+  assert.ok(needsPerson(["db/x.sql"]));
+});
+
+test("the chain moves to the next AI on a limit and rests the busy one", async () => {
+  restAll();
+  const chain = [{ name: "A", type: "openai", base: "https://a", model: "a", apiKey: "k" }, { name: "B", type: "openai", base: "https://b", model: "b", apiKey: "k" }];
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    return url.startsWith("https://a") ? { ok: false, status: 429 } : { ok: true, json: async () => ({ choices: [{ message: { content: "[]" } }] }) };
+  };
+  for (let i = 0; i < 2; i++) assert.equal((await chainGenerate({ chain, system: "s", build: () => "p", fetchImpl })).name, "B");
+  assert.equal(seen.filter((u) => u.startsWith("https://a")).length, 1);
+  restAll();
+});
+
+test("an edit may not remove exports or routes; callers are listed", () => {
+  assert.throws(() => checkConnections("export function a(){}\nexport const b = 1;", "export function a(){}"), /b/);
+  assert.throws(() => checkConnections('app.post("/x", f)', 'app.get("/x", f)'), /POST/);
+  assert.deepEqual(surface("export default function x(){}").includes("default"), true);
+  const map = { "app/api/x/route.js": { imports: [], exports: ["GET"], calls: [] }, "app/page.js": { imports: [], exports: [], calls: ["/api/x"] } };
+  assert.match(notesFor(map, "app/api/x/route.js"), /Used by: app\/page\.js/);
+});

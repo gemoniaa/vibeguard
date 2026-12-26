@@ -10,6 +10,8 @@ import { checkGithub } from "../patcher/src/github.js";
 import { readSpecs, recommend, MODELS } from "../patcher/src/hardware.js";
 import { localStatus, pullModel } from "../patcher/src/local-ai.js";
 import * as github from "../patcher/src/github-auth.js";
+import * as protect from "../patcher/src/protect.js";
+import { KEY_NAMES, hasKey, loadKeys, saveKey } from "../patcher/src/keys.js";
 import { addScan, readHistory, summaries, reportHtml } from "./history.js";
 import { installOllama, ollamaInstalled, removeInstaller } from "../patcher/src/ollama-setup.js";
 import { ASSISTANTS, buildPrompt, buildBatchPrompt, mark, verify } from "../patcher/src/fixmate.js";
@@ -18,7 +20,9 @@ import { previewCloudflare, applyPlan, describePlan } from "../patcher/src/cloud
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
 loadEnv(path.join(repoRoot, ".env"));
+process.env.VG_PROGRESS = "1"; // the engine reports its steps to the progress bar
 const session = await github.createSession(); // the GitHub sign-in, kept until Sign out
+await loadKeys(); // AI keys saved in the app
 
 const PORT = Number(process.env.DASHBOARD_PORT || 4173);
 const HOST = "127.0.0.1";
@@ -358,6 +362,29 @@ const server = http.createServer(async (req, res) => {
         res.end();
       }
       return;
+    }
+    const guard = ["/api/keys", "/api/fixes", "/api/accept", "/api/undo", "/api/protect"].includes(url.pathname);
+    if (guard) {
+      try {
+        const keyState = () => Object.fromEntries(KEY_NAMES.map((n) => [n, hasKey(n)]));
+        const valid = (r) => { if (!/^[\w.-]+\/[\w.-]+$/.test(r || "")) throw new Error("Choose a project first."); return r; };
+        if (req.method === "GET" && url.pathname === "/api/keys") return sendJson(res, 200, keyState());
+        if (req.method === "GET" && url.pathname === "/api/fixes") {
+          return sendJson(res, 200, await protect.fixStatus(await protect.client(process.env.GITHUB_TOKEN), valid(url.searchParams.get("repo"))));
+        }
+        if (req.method !== "POST" || req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+        if (req.headers.origin && req.headers.origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+        const body = (await readBody(req)) || {};
+        if (url.pathname === "/api/keys") { await saveKey(String(body.name), String(body.value || "")); return sendJson(res, 200, keyState()); }
+        const repo = valid(body.repo), octokit = await protect.client(process.env.GITHUB_TOKEN);
+        if (url.pathname === "/api/accept") await protect.acceptFix(octokit, repo, { number: Number(body.number), sha: String(body.sha), untested: body.untested === true });
+        if (url.pathname === "/api/undo") await protect.undoFix(octokit, repo, Number(body.number));
+        if (url.pathname === "/api/protect") {
+          const keys = Object.fromEntries(KEY_NAMES.filter((n) => hasKey(n)).map((n) => [n, process.env[n]]));
+          await protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true, keys });
+        }
+        return sendJson(res, 200, { ok: true });
+      } catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
     if (req.method === "GET" && url.pathname === "/api/history") return sendJson(res, 200, { scans: summaries(readHistory(historyFile)) });
     if (req.method === "GET" && url.pathname.startsWith("/api/report/")) {

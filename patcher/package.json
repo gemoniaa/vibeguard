@@ -9,7 +9,8 @@
   "scripts": {
     "patch": "node src/index.js --target ../demo-app",
     "patch:ai": "node src/index.js --target ../demo-app --ai",
-    "test": "node --test test/patcher.test.js test/agent.test.js test/agents.test.js test/github.test.js test/prfiles.test.js test/cloudflare.test.js test/fixany.test.js test/secure.test.js test/buildcheck.test.js test/fixmate.test.js test/localai.test.js test/hardware.test.js test/ollama-setup.test.js test/history.test.js test/github-auth.test.js",
+    "test": "node --test test/patcher.test.js test/agent.test.js test/agents.test.js test/github.test.js test/prfiles.test.js test/cloudflare.test.js test/fixany.test.js test/secure.test.js test/buildcheck.test.js test/fixmate.test.js test/localai.test.js test/hardware.test.js test/ollama-setup.test.js test/history.test.js test/github-auth.test.js test/context.test.js test/guard.test.js",
+    "rank": "node src/rank.js",
     "github:check": "node src/github-check.js",
     "agent:status": "node agents/status.js",
     "test:loop": "node test/loop.integration.js",
@@ -17,6 +18,7 @@
   },
   "dependencies": {
     "@octokit/rest": "^21.0.0",
+    "libsodium-wrappers": "^0.9.0",
     "zod": "^3.23.8"
   }
 }

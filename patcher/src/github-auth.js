@@ -17,7 +17,7 @@ async function post(url, body, fetchImpl) {
 }
 
 export async function startLogin(id, fetchImpl = fetch) {
-  const d = await post("https://github.com/login/device/code", { client_id: id, scope: "repo" }, fetchImpl);
+  const d = await post("https://github.com/login/device/code", { client_id: id, scope: "repo workflow" }, fetchImpl);
   if (!d.device_code) throw new Error("GitHub did not give a sign-in code. Check the client ID and that Device Flow is on.");
   return { deviceCode: d.device_code, userCode: d.user_code, url: d.verification_uri, interval: d.interval || 5 };
 }
@@ -55,16 +55,21 @@ const file = () => path.join(process.env.VIBEGUARD_HOME || path.join(os.homedir(
 // Windows encrypts it so that only this Windows user can read it.
 const windows = async (script, value) => (await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, VG_VALUE: value } })).stdout.trim();
 
-export async function saveLogin(token, user, encrypt = windows) {
-  let encrypted = false, value = token;
+/** Encrypts with Windows when it can. */
+export async function protect(plain, encrypt = windows) {
   if (process.platform === "win32") {
     try {
-      value = await encrypt("ConvertTo-SecureString $env:VG_VALUE -AsPlainText -Force | ConvertFrom-SecureString", token);
-      encrypted = !!value;
-      if (!value) value = token;
-    } catch { console.log("Windows could not encrypt the sign-in; it is kept in your user folder."); }
+      const value = await encrypt("ConvertTo-SecureString $env:VG_VALUE -AsPlainText -Force | ConvertFrom-SecureString", plain);
+      if (value) return { encrypted: true, value };
+    } catch { console.log("Windows could not encrypt a saved key; it is kept in your user folder."); }
   }
-  write({ encrypted, value, user });
+  return { encrypted: false, value: plain };
+}
+export const unprotect = async ({ encrypted, value }) => (encrypted
+  ? windows("[System.Net.NetworkCredential]::new('', (ConvertTo-SecureString $env:VG_VALUE)).Password", value) : value);
+
+export async function saveLogin(token, user, encrypt = windows) {
+  write({ ...(await protect(token, encrypt)), user });
 }
 
 /** { token, user }, or { signedOut: true } after Sign out, or null if there never was a sign-in. */
@@ -72,7 +77,7 @@ export async function loadLogin() {
   try {
     const { encrypted, value, user, signedOut } = JSON.parse(fs.readFileSync(file(), "utf8"));
     if (signedOut) return { signedOut: true };
-    const token = encrypted ? await windows("[System.Net.NetworkCredential]::new('', (ConvertTo-SecureString $env:VG_VALUE)).Password", value) : value;
+    const token = await unprotect({ encrypted, value });
     return token ? { token, user } : null;
   } catch { return null; }
 }
