@@ -312,3 +312,13 @@ textarea.prompt-box{width:100%;font:12px/1.6 var(--mono)}
 @media (max-width:900px){.grid-7-5,.grid-4-8{grid-template-columns:minmax(0,1fr)}.sheet{grid-template-columns:repeat(2,minmax(0,1fr))}.counts{grid-template-columns:repeat(2,1fr)}.topbar{flex-wrap:wrap;height:auto;padding:8px}}
 .cell.review{box-shadow:inset 0 2px var(--medium)}.cell.review em{color:var(--medium)}
 .status-review{color:var(--medium)}
+.tip{position:relative;display:inline-grid;place-items:center;width:16px;height:16px;margin-left:6px;border:1px solid var(--muted);border-radius:50%;font:500 10px var(--mono);color:var(--muted);cursor:help;vertical-align:middle}
+.tip [role=tooltip]{display:none;position:absolute;left:0;top:20px;z-index:50;width:min(240px,60vw);padding:8px 10px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:var(--r1);font:13px/1.45 var(--sans);text-align:left;text-transform:none;letter-spacing:0}
+.tip:hover [role=tooltip],.tip:focus [role=tooltip]{display:block}
+.score{display:flex;align-items:baseline;gap:8px}.score strong{font:400 48px/1 var(--serif)}
+.palette{margin:12vh auto auto;width:min(420px,92vw);padding:10px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:var(--r2)}
+.palette::backdrop{background:#0009}
+.palette input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--r1);padding:8px 10px}
+.palette ul{list-style:none;margin:8px 0 0;padding:0}
+.palette li button{width:100%;text-align:left;background:none;border:0;padding:8px 10px;border-radius:var(--r1)}
+.palette li button[aria-current=true],.palette li button:hover{background:var(--surface)}

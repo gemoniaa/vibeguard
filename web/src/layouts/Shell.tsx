@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { LayoutDashboard, Radar, History, ShieldCheck, Globe, Wand2, Cpu, LifeBuoy, PanelLeft, FileText, Wrench } from 'lucide-react';
 import { Button } from '../components/ui';
+import { Search } from '../components/security/Extras';
 
 export const NAV = [
   ['Workspace', [['/', 'Overview', LayoutDashboard], ['/scan', 'Scan', Radar], ['/report', 'Report', FileText], ['/fix', 'Fix', Wrench], ['/history', 'History', History]]],
@@ -35,6 +36,7 @@ export function Shell({ route, user, onSignOut, onSignIn, children }: { route: s
           <button type="button" className="icon-btn" aria-label="Toggle sidebar" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={16} /></button>
           <span className="mono muted who">{user ? `@${user}` : 'Not signed in'}</span>
           <span className="spacer" />
+          <Search pages={NAV.flatMap(([, items]) => items.map(([to, label]) => [to, label] as const))} />
           <a className="btn btn-quiet" href="/">Classic dashboard</a>
           <Button variant="quiet" onClick={toggleTheme}>Light / dark</Button>
           {user ? <Button onClick={onSignOut}>Sign out</Button> : <Button onClick={onSignIn}>Sign in</Button>}

@@ -1,3 +1,4 @@
+import { Tip } from './Extras';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type LocalAi } from '../../api';
 import { Button, Confirm, Panel, Progress, Skeleton } from '../ui';
@@ -37,7 +38,7 @@ export function LocalAiPanel() {
     <Panel title="On my computer" aside={<Button onClick={look}>Look again</Button>}>
       <p className="mono muted">{[`${specs.cpu} (${specs.cores} threads)`, specs.gpu ? `${specs.gpu.name}${specs.gpu.vramGb ? ` ${specs.gpu.vramGb} GB` : ''}` : 'No graphics card found', `${specs.ramGb} GB memory`, specs.diskGb === null ? '' : `${specs.diskGb} GB free disk`].filter(Boolean).join(' · ')}</p>
       <p>{best ? `Recommended for your computer: ${best}. ` : ''}{suggestion.reason}</p>
-      <label className="field">Model to use
+      <label className="field">Model to use<Tip>A model is the AI's brain. Bigger ones fix better but need a stronger computer.</Tip>
         <select value={chosen} disabled={busy} onChange={(e) => { set({ model: e.target.value }); clear(); }}>
           {names.map((n) => <option key={n} value={n}>{[n, sizeOf(n) && `${sizeOf(n)} GB`, n === best && 'recommended', downloaded.includes(n) && 'downloaded'].filter(Boolean).join(' · ')}</option>)}
         </select>

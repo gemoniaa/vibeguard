@@ -1,3 +1,4 @@
+import { Score, Tip } from '../components/security/Extras';
 import { useEffect, useState } from 'react';
 import { api, type Finding, type FixMateStatus } from '../api';
 import { Button, Empty, PageHeader, Panel } from '../components/ui';
@@ -36,7 +37,8 @@ export default function Report() {
       </PageHeader>
       {about.kind === 'demo' && <p className="note">This is the bundled sample app, not your project.</p>}
       {error && <p className="note error" role="alert">{error}</p>}
-      <dl className="counts">{FILTERS.map((k) => <div key={k} className={`count-${k.toLowerCase()}`}><dt>{k === 'ALL' ? 'Total' : LEVEL[k]}</dt><dd>{k === 'ALL' ? report.summary.total : report.summary[k]}</dd></div>)}</dl>
+      <Score report={report} codeChecked={about.kind !== 'passive'} />
+      <dl className="counts">{FILTERS.map((k) => <div key={k} className={`count-${k.toLowerCase()}`}><dt>{k === 'ALL' ? 'Total' : <>{LEVEL[k]}<Tip>{{ CRITICAL: 'Fix this now. Someone could break in or steal data.', HIGH: 'Fix this soon. It makes an attack much easier.', MEDIUM: 'Makes your app safer. Fix it when you can.' }[k]}</Tip></>}</dt><dd>{k === 'ALL' ? report.summary.total : report.summary[k]}</dd></div>)}</dl>
       <div className="row">
         <div className="filters" role="group" aria-label="Filter findings">{FILTERS.map((k) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{k === 'ALL' ? 'All' : LEVEL[k]}</button>)}</div>
       </div>

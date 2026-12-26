@@ -1,3 +1,4 @@
+import { Tip } from '../components/security/Extras';
 import { useEffect, useState } from 'react';
 import { api, github } from '../api';
 import { Button, Checkbox, Confirm, PageHeader, Panel } from '../components/ui';
@@ -43,7 +44,7 @@ export default function AutoGuard({ user }: { user: string | null }) {
           {fixes && (
             <>
               <p role="status">{fixes.installed ? 'VibeGuard is active on this project.' : 'VibeGuard is off for this project.'}</p>
-              <Checkbox checked={auto} onChange={(v) => { if (v) setAsk('auto'); else { setWantAuto(false); if (fixes.installed) void protect(true, false); } }}>Add tested fixes by itself</Checkbox>
+              <Checkbox checked={auto} onChange={(v) => { if (v) setAsk('auto'); else { setWantAuto(false); if (fixes.installed) void protect(true, false); } }}>Add tested fixes by itself</Checkbox><Tip>Only fixes that pass your app's build and tests. Database changes always wait for you.</Tip>
               <p className="muted">Only fixes that pass your app's build and tests. Database changes always wait for you.</p>
               <div className="row">{fixes.installed ? <Button variant="danger" disabled={busy} onClick={() => setAsk('off')}>Turn off</Button> : <Button variant="primary" disabled={busy} onClick={() => setAsk('on')}>Activate VibeGuard</Button>}</div>
             </>

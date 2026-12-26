@@ -1,3 +1,4 @@
+import { Tip } from '../components/security/Extras';
 import { useEffect, useState } from 'react';
 import { api, type FixMateStatus } from '../api';
 import { Button, Empty, PageHeader, Panel } from '../components/ui';
@@ -35,7 +36,7 @@ export default function FixMate() {
             <ul className="list select">{report.findings.map((f) => <li key={f.id}><button type="button" aria-current={f.id === current.id} onClick={() => setId(f.id)}><Sev level={f.severity} /><span>{plain(f)}<small className="muted">{f.file}</small></span></button></li>)}</ul>
           </Panel>
           <Panel title={plain(current)}>
-            <label className="field">My AI tool
+            <label className="field">My AI tool<Tip>The tool you build your app with. The prompt is written for it.</Tip>
               <select value={assistant} onChange={(e) => { set({ assistant: e.target.value }); setPrompt(null); }}>{fm.assistants.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
             </label>
             <div className="row">

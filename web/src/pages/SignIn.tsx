@@ -1,3 +1,4 @@
+import { Tip } from '../components/security/Extras';
 import { useState } from 'react';
 import ParticleShield from '../components/effects/ParticleShield';
 import { Button, Checkbox } from '../components/ui';
@@ -43,7 +44,7 @@ export default function SignIn({ state, busy, error, onLogin, onCheck, onSkip }:
           </div>
         ) : (
           <>
-            <Checkbox checked={stay} onChange={setStay}>Stay signed in on this computer</Checkbox>
+            <Checkbox checked={stay} onChange={setStay}>Stay signed in on this computer<Tip>Keeps you signed in until you press Sign out. Untick it on a shared computer.</Tip></Checkbox>
             <div className="row">
               <Button variant="primary" disabled={busy || state.canSignIn === false} onClick={() => onLogin(stay)}>{busy ? 'Connecting…' : 'Sign in with GitHub'}</Button>
             </div>

@@ -1,3 +1,4 @@
+import { Tip } from './Extras';
 import { useEffect, useState } from 'react';
 import { api, github } from '../../api';
 import { Button, Panel } from '../ui';
@@ -47,7 +48,7 @@ export function KeysPanel() {
         <p className="muted">Next, you can add your own key. Stars and feedback are welcome but never required.</p>
       </>}
       {step === 'keys' && <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <p>Get a key from any of these services and paste it here. VibeGuard then uses your own free limit. When one reaches its limit, the next one is used.</p>
+        <p>Get a key from any of these services and paste it here.<Tip>A key is a password that lets VibeGuard use an AI service.</Tip> VibeGuard then uses your own free limit. When one reaches its limit, the next one is used.</p>
         {KEYS.map(([name, label, href]) => <label key={name} className="field"><span>{label} <a href={href} target="_blank" rel="noopener">Get a key</a></span><input type="password" autoComplete="off" value={values[name] ?? ''} placeholder={saved[name] ? 'Saved. Paste a new key to replace it.' : 'Paste your key'} onChange={(e) => setValues({ ...values, [name]: e.target.value })} /></label>)}
         <Button type="submit">Save keys</Button>
         <p role="status">{note}</p>

@@ -1,3 +1,4 @@
+import { Score } from '../components/security/Extras';
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { ContactSheet, plain, Sev } from '../components/security';
 import ParticleShield from '../components/effects/ParticleShield';
@@ -17,6 +18,7 @@ export default function Overview() {
         actions={<><a className="btn btn-primary" href="#/scan">Check again</a><a className="btn btn-default" href="#/report">Read report</a></>}>
         {unchecked} of {report.areas?.length ?? 15} areas could not be checked. Not checked does not mean safe.
       </PageHeader>
+      <Score report={report} codeChecked={about.kind !== 'passive'} />
       <div className="grid-7-5">
         <section className="hero corners center"><ParticleShield size={300} /></section>
         <Panel title="Fix first">

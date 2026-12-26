@@ -1,6 +1,7 @@
 // Pieces shared by the report, overview, scan and fix screens.
 import { useState, type ReactNode } from 'react';
 import type { Area, Finding, Level } from '../../api';
+import { Terms } from './Extras';
 import { EXPLAIN } from '../../../../dashboard/public/explain.js';
 
 export const LEVEL: Record<Level, string> = { CRITICAL: 'Urgent', HIGH: 'Important', MEDIUM: 'Improve' };
@@ -22,6 +23,7 @@ export function FindingCard({ finding: f, note, actions }: { finding: Finding; n
         <div className="finding-body">
           {info && <><p>{info.risk}</p><p><strong>What to do:</strong> {info.fix}</p></>}
           <p className="muted">{f.title}</p>
+          <Terms text={f.title} />
           {f.fix && <p><strong>Technical fix:</strong> {f.fix}</p>}
           {f.snippet && <pre>{f.snippet}</pre>}
           {note && <p className="note">{note}</p>}
