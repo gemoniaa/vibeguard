@@ -363,6 +363,14 @@ const server = http.createServer(async (req, res) => {
       }
       return;
     }
+    // only used to say thank you; nothing depends on it
+    if (req.method === "GET" && url.pathname === "/api/starred") {
+      const token = process.env.GITHUB_TOKEN;
+      const starred = !!token && await fetch("https://api.github.com/user/starred/gemoniaa/vibeguard", {
+        headers: { authorization: `Bearer ${token}`, "user-agent": "vibeguard" }, signal: AbortSignal.timeout(10000),
+      }).then((r) => r.status === 204, () => false);
+      return sendJson(res, 200, { starred });
+    }
     const guard = ["/api/keys", "/api/fixes", "/api/accept", "/api/undo", "/api/protect"].includes(url.pathname);
     if (guard) {
       try {

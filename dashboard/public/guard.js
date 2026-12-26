@@ -116,3 +116,8 @@ $("review").addEventListener("click", () => {
   try { localStorage.setItem("reviewed", "1"); } catch { /* fine */ }
   openKeys();
 });
+
+// Say thank you to people who starred. Checked again when they come back from the browser.
+const thank = () => call("/api/starred").then((r) => { $("thanks").hidden = !r.starred; }).catch(() => {});
+thank();
+window.addEventListener("focus", thank);
