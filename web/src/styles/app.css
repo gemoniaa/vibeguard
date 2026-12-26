@@ -310,3 +310,5 @@ textarea.prompt-box{width:100%;font:12px/1.6 var(--mono)}
 .table-wrap th,.table-wrap td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .patch-add{color:var(--pass)}.patch-del{color:var(--critical)}
 @media (max-width:900px){.grid-7-5,.grid-4-8{grid-template-columns:minmax(0,1fr)}.sheet{grid-template-columns:repeat(2,minmax(0,1fr))}.counts{grid-template-columns:repeat(2,1fr)}.topbar{flex-wrap:wrap;height:auto;padding:8px}}
+.cell.review{box-shadow:inset 0 2px var(--medium)}.cell.review em{color:var(--medium)}
+.status-review{color:var(--medium)}
