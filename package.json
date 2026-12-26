@@ -17,6 +17,7 @@
     "secure": "node patcher/src/secure.js",
     "demo": "npm run audit && npm run patch",
     "dashboard": "npm --prefix dashboard start",
+    "ui:build": "npm --prefix web install && npm --prefix web run build",
     "test": "npm --prefix auditor test && npm --prefix patcher test",
     "reset": "node scripts/reset.mjs",
     "github:check": "npm --prefix patcher run github:check --",

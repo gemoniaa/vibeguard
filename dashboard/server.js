@@ -32,6 +32,7 @@ const historyFile = path.join(dataDir, "history.json");
 const resultFile = path.join(dataDir, "fix-result.json");
 let lastLeft = { findings: [], stack: [] }; // what the last fix could not do
 const pub = path.join(here, "public");
+const webDir = path.join(repoRoot, "web", "dist"); // the new design, built with: npm run ui:build
 const auditorIndex = path.join(repoRoot, "auditor/src/index.js");
 const patcherDir = path.join(repoRoot, "patcher");
 // Projects are downloaded to the temp folder: inside OneDrive, Windows often refuses to delete old copies.
@@ -47,7 +48,7 @@ const CATEGORIES = [
   { id: "rate-limit-ddos", label: "Rate Limit / DDoS" },
   { id: "anti-phishing-hygiene", label: "Anti-Phishing / DNS Hygiene" },
 ];
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff" };
 const RE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const RE_DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,}$/;
 
@@ -481,6 +482,16 @@ const server = http.createServer(async (req, res) => {
         res.end();
       }
       return;
+    }
+    if (req.method === "GET" && (url.pathname === "/new" || url.pathname.startsWith("/new/"))) {
+      if (url.pathname === "/new") { res.writeHead(302, { location: "/new/" }); return res.end(); }
+      const rel = url.pathname.slice("/new/".length) || "index.html";
+      // only the page, its icon and the files Vite puts in assets/
+      if (/^(index\.html|favicon\.svg|assets\/[\w-]+(\.[\w-]+)*)$/.test(rel) && MIME[path.extname(rel)]) {
+        const file = path.join(webDir, rel);
+        if (fs.existsSync(file)) { res.writeHead(200, { "content-type": MIME[path.extname(rel)] }); return res.end(fs.readFileSync(file)); }
+      }
+      res.writeHead(404); return res.end(rel === "index.html" ? "The new design is not built yet. Run: npm run ui:build" : "Not found");
     }
     if (req.method === "GET") {
       const name = url.pathname === "/" ? "index.html" : path.basename(url.pathname);
