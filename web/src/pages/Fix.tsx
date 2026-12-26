@@ -57,6 +57,8 @@ export default function Fix() {
           {patch.changes.map((c) => <Diff key={c.path} file={c.path} before={c.before} after={c.after} />)}
         </Panel>
       )}
+      <Confirm open={confirm} onClose={() => setConfirm(false)} title="Open a pull request?" description="VibeGuard will open a pull request on your GitHub project. Your code does not change until you accept it."
+        ack="I own this project or have permission, and I want VibeGuard to open it." confirmLabel="Fix my app" onConfirm={() => void runFix()} />
     </>
   );
 
