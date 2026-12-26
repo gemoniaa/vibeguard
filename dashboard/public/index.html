@@ -12,7 +12,8 @@
   <aside>
     <p class="brand">VibeGuard</p>
     <nav aria-label="Main">
-      <button type="button" data-view="home" aria-current="page">Check my app</button>
+      <button type="button" data-view="home" aria-current="page">Scan and fix once</button>
+      <button type="button" data-view="protect">Always protect</button>
       <button type="button" data-view="history">Past checks</button>
       <button type="button" data-view="ai">AI setup</button>
       <button type="button" data-view="help">Help</button>
@@ -29,6 +30,7 @@
         <div class="card">
           <div id="signin">
             <p>Sign in so VibeGuard can read your project and send you the fix. <span class="tip" tabindex="0" data-tip="GitHub is the website where your app's code is saved. VibeGuard changes nothing until you accept a fix.">?</span></p>
+            <label class="switch"><input id="stay" type="checkbox" checked> Stay signed in <span class="tip" tabindex="0" data-tip="Keeps you signed in until you press Sign out. Untick it on a shared computer." aria-label="Keeps you signed in until you press Sign out. Untick it on a shared computer.">?</span></label>
             <button id="login" class="big" type="button">Sign in with GitHub</button>
             <div id="code" hidden>
               <p>Type this code on the GitHub page:</p>
@@ -86,10 +88,26 @@
           <button id="accept" class="big" type="button" hidden>Accept fix</button>
           <button id="undo" class="small" type="button" hidden>Undo last fix</button>
         </p>
-        <label class="switch"><input id="protect" type="checkbox"> Check every push <span class="tip" tabindex="0" data-tip="A push is when new code is saved to GitHub. VibeGuard then checks it, even when your computer is off." aria-label="A push is when new code is saved to GitHub. VibeGuard then checks it, even when your computer is off.">?</span></label>
-        <label class="switch"><input id="automerge" type="checkbox"> Add tested fixes by itself <span class="tip" tabindex="0" data-tip="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you." aria-label="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you.">?</span></label>
         <p id="guard-note" class="where" role="alert"></p>
       </div>
+    </div>
+
+    <div id="view-protect" class="view" hidden>
+      <h1>Always protect your app</h1>
+      <div class="card">
+        <p>Turn it on once. VibeGuard checks and fixes your project now, then again every time your code changes on GitHub, even when your computer is off.</p>
+        <p id="need-signin" class="where">Sign in first on the Scan and fix once page.</p>
+        <div id="protect-box" hidden>
+          <label for="protect-repo">Choose your project</label>
+          <select id="protect-repo"></select>
+          <p id="protect-state" class="lead" role="status"></p>
+          <button id="activate" class="big" type="button" hidden>Activate VibeGuard</button>
+          <button id="deactivate" class="small" type="button" hidden>Turn off</button>
+          <label class="switch"><input id="automerge" type="checkbox"> Add tested fixes by itself <span class="tip" tabindex="0" data-tip="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you." aria-label="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you.">?</span></label>
+          <p id="protect-note" class="where" role="alert"></p>
+        </div>
+      </div>
+      <div id="protect-slot"></div>
     </div>
 
     <div id="view-history" class="view" hidden>
@@ -119,15 +137,17 @@
           <p id="local-status" role="status"></p>
         </div>
       </div>
-      <div class="card">
-        <p><b>Online AI keys</b> <span class="tip" tabindex="0" data-tip="A key is a password that lets VibeGuard use an AI service. Add one or more. When one reaches its limit, the next one is used." aria-label="A key is a password that lets VibeGuard use an AI service. Add one or more. When one reaches its limit, the next one is used.">?</span></p>
+      <details class="card">
+        <summary>Want more usage? Add your own free key</summary>
+        <p>Get a key from any of these services and paste it here. VibeGuard then uses your own free limit. <span class="tip" tabindex="0" data-tip="A key is a password that lets VibeGuard use an AI service. When one reaches its limit, the next one is used." aria-label="A key is a password that lets VibeGuard use an AI service. When one reaches its limit, the next one is used.">?</span></p>
         <label for="k1">NVIDIA <a href="https://build.nvidia.com" target="_blank" rel="noopener">Get a key</a></label><input id="k1" type="password" data-key="NVIDIA_API_KEY" autocomplete="off">
         <label for="k2">Google Gemini <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a key</a></label><input id="k2" type="password" data-key="GEMINI_API_KEY" autocomplete="off">
         <label for="k3">OpenRouter <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key</a></label><input id="k3" type="password" data-key="OPENROUTER_API_KEY" autocomplete="off">
         <button id="save-keys" class="small" type="button">Save keys</button>
         <p id="keys-note" role="status"></p>
         <p class="where">Your code is sent to the service whose key is used. Free plans may keep it or learn from it, and NVIDIA's free plan is for testing only.</p>
-      </div>
+      </details>
+      <p class="lead">Like VibeGuard? <a href="https://github.com/gemoniaa/vibeguard" target="_blank" rel="noopener">Star it on GitHub</a>. It helps the project.</p>
     </div>
 
     <div id="view-help" class="view" hidden>

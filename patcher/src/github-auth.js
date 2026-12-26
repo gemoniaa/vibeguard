@@ -92,7 +92,7 @@ const write = (data) => {
  * and only Sign out (or GitHub ending the sign-in) signs the person out.
  */
 export async function createSession({ fetchImpl = fetch, env = process.env } = {}) {
-  let user = null, pending = null, error = "", timer = null;
+  let user = null, pending = null, error = "", timer = null, stay = true;
   const saved = await loadLogin();
   // Only a sign-in made in the app counts. An old key in .env looked like "signed in" but often could not change projects.
   delete env.GITHUB_TOKEN;
@@ -111,7 +111,8 @@ export async function createSession({ fetchImpl = fetch, env = process.env } = {
       if (r.token) {
         env.GITHUB_TOKEN = r.token;
         user = await whoAmI(r.token, fetchImpl).catch(() => "your account");
-        await saveLogin(r.token, user);
+        // without "stay signed in" the key lives only in memory and is gone when the app closes
+        if (stay) await saveLogin(r.token, user); else write({ signedOut: true });
         return stop();
       }
       if (r.slower) mine.interval += 5;
@@ -132,7 +133,8 @@ export async function createSession({ fetchImpl = fetch, env = process.env } = {
       }
       return { user: env.GITHUB_TOKEN ? user : null, error, pending: pending && { userCode: pending.userCode, url: pending.url } };
     },
-    async login() {
+    async login(options = {}) {
+      stay = options.stay !== false;
       error = "";
       if (!pending || Date.now() > pending.until) {
         const s = await startLogin(clientId(), fetchImpl);

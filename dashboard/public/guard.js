@@ -29,9 +29,10 @@ export async function showGuard(name = repo) {
   $("accept").hidden = !pending || pending.check === "failed" || pending.check === "waiting";
   $("accept").textContent = pending?.check === "passed" ? "Accept fix" : "Accept without testing";
   $("undo").hidden = !last;
-  $("protect").checked = state.installed;
-  $("automerge").checked = state.auto;
-  $("automerge").disabled = !state.installed;
+  $("activate").hidden = state.installed;
+  $("deactivate").hidden = !state.installed;
+  $("protect-state").textContent = state.installed ? "VibeGuard is active on this project." : "VibeGuard is off for this project.";
+  $("automerge").checked = state.installed && state.auto;
   clearTimeout(showGuard.timer);
   if (pending?.check === "waiting") showGuard.timer = setTimeout(() => showGuard(), 15000);
 }
@@ -52,14 +53,41 @@ $("accept").addEventListener("click", () => {
   act($("accept"), question, () => call("/api/accept", { repo, number, sha, untested }));
 });
 $("undo").addEventListener("click", () => act($("undo"), "Put your code back to how it was before the last fix? Automatic merging will be turned off.", () => call("/api/undo", { repo, number: state.last.number })));
-const protect = (box) => act(box, "", () => call("/api/protect", { repo, on: $("protect").checked, auto: $("automerge").checked }));
-$("protect").addEventListener("change", () => {
-  if (!confirm($("protect").checked ? "VibeGuard will add a file to your project and save your AI keys as GitHub secrets. Continue?" : "Stop checking every push?")) return showGuard();
-  protect($("protect"));
+const protect = (button, on) => act(button, "", async () => {
+  await call("/api/protect", { repo, on, auto: on && $("automerge").checked });
+  $("protect-note").textContent = on ? "Activated. The first check and fix is now running on GitHub. It takes a few minutes." : "Turned off.";
 });
+async function act2(button, on) {
+  $("protect-note").textContent = "";
+  await protect(button, on);
+  if ($("guard-note").textContent) $("protect-note").textContent = $("guard-note").textContent;
+}
+const AUTO_WARNING = "Fixes that pass the build and tests will go into your project without asking. Tests cannot catch everything. Continue?";
+$("activate").addEventListener("click", () => {
+  if (confirm("VibeGuard will add a file to your project and save your AI keys as GitHub secrets. Continue?")) act2($("activate"), true);
+});
+$("deactivate").addEventListener("click", () => { if (confirm("Stop protecting this project?")) act2($("deactivate"), false); });
 $("automerge").addEventListener("change", () => {
-  if ($("automerge").checked && !confirm("Fixes that pass the build and tests will go into your project without asking. Tests cannot catch everything. Continue?")) return showGuard();
-  protect($("automerge"));
+  if ($("automerge").checked && !confirm(AUTO_WARNING)) { $("automerge").checked = false; return; }
+  if (state?.installed) act2($("automerge"), true);
+});
+/** The waiting-fix card follows the person between the two features. */
+export function placeGuard(view) {
+  if (view !== "home" && view !== "protect") return;
+  const signedIn = !$("project").hidden;
+  $("need-signin").hidden = signedIn; $("protect-box").hidden = !signedIn;
+  (view === "protect" ? $("protect-slot") : $("view-home")).append($("guard"));
+  if (view === "protect") {
+    $("protect-repo").replaceChildren(...[...$("repo").options].map((o) => new Option(o.text, o.value)));
+    $("protect-repo").value = $("repo").value;
+  }
+  showGuard(signedIn ? $("repo").value : "");
+}
+$("protect-repo").addEventListener("change", () => {
+  $("repo").value = $("protect-repo").value;
+  $("protect-note").textContent = ""; $("guard-note").textContent = "";
+  $("activate").hidden = $("deactivate").hidden = true; $("protect-state").textContent = "";
+  showGuard($("repo").value);
 });
 $("repo").addEventListener("change", () => { $("guard-note").textContent = ""; showGuard($("repo").value); });
 

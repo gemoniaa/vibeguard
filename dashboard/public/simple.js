@@ -1,4 +1,4 @@
-import { showGuard } from "./guard.js";
+import { showGuard, placeGuard } from "./guard.js";
 // The simple screen: check, fix, check again. All text is added with textContent.
 import { EXPLAIN } from "./explain.js";
 
@@ -34,6 +34,7 @@ function view(name) {
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== `view-${name}`;
   for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === name);
   fail("");
+  placeGuard(name);
 }
 for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => view(b.dataset.view));
 
@@ -427,7 +428,7 @@ async function github() {
 }
 $("login").addEventListener("click", async () => {
   fail("");
-  try { await call("/api/github/login", {}); await github(); } catch (e) { fail(e.message); }
+  try { await call("/api/github/login", { stay: $("stay").checked }); await github(); } catch (e) { fail(e.message); }
 });
 $("check-login").addEventListener("click", async () => {
   fail("");

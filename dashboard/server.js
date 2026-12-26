@@ -434,7 +434,7 @@ const server = http.createServer(async (req, res) => {
       const origin = req.headers.origin;
       if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
       try {
-        if (url.pathname === "/api/github/login") return sendJson(res, 200, await session.login());
+        if (url.pathname === "/api/github/login") return sendJson(res, 200, await session.login((await readBody(req)) || {}));
         if (url.pathname === "/api/github/check-now") { await session.check(); return sendJson(res, 200, await session.status()); }
         if (url.pathname === "/api/github/logout") { session.logout(); return sendJson(res, 200, {}); }
         if (url.pathname === "/api/github/repos") return sendJson(res, 200, { repos: await github.listRepos(process.env.GITHUB_TOKEN) });
