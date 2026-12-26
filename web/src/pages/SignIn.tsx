@@ -9,8 +9,9 @@ interface Props {
   error: string;
   onLogin(stay: boolean): void;
   onCheck(): void;
+  onSkip(): void;
 }
-export default function SignIn({ state, busy, error, onLogin, onCheck }: Props) {
+export default function SignIn({ state, busy, error, onLogin, onCheck, onSkip }: Props) {
   const [stay, setStay] = useState(true);
   const [copied, setCopied] = useState('');
   const { pending } = state;
@@ -48,7 +49,7 @@ export default function SignIn({ state, busy, error, onLogin, onCheck }: Props) 
             </div>
           </>
         )}
-        <p className="legal-links"><a href="/">Open the classic dashboard</a></p>
+        <p className="legal-links"><button type="button" className="btn btn-quiet" onClick={onSkip}>Try it on a sample app first</button> <a href="/">Open the classic dashboard</a></p>
       </div>
       <div className="welcome-art"><ParticleShield size={380} /></div>
     </div>
