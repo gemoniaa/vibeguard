@@ -100,54 +100,28 @@ $("save-keys").addEventListener("click", async () => {
   try {
     for (const input of document.querySelectorAll("[data-key]")) {
       if (input.value.trim()) await call("/api/keys", { name: input.dataset.key, value: input.value.trim() });
-      // Star verification controls access to the existing API key section.
-const openKeys = () => {
-  $("review-step").hidden = true;
-  $("opening").hidden = true;
-  $("key-step").hidden = false;
-};
-
-const starred = () =>
-  call("/api/starred").then((r) => r.starred, () => false);
-
-let visiting = false;
-
-async function cameBack() {
-  if (!visiting) return;
-
-  const gave = await starred();
-
-  if (gave) {
-    visiting = false;
-    $("thanks").hidden = false;
-    $("review-step").hidden = true;
-    $("opening").hidden = false;
-
-    setTimeout(openKeys, 1500);
-  } else {
-    $("thanks").hidden = true;
-    $("opening").hidden = true;
-    $("review-step").hidden = false;
-    // Keep API keys locked.
-  }
-}
-
-$("review").addEventListener("click", () => {
-  visiting = true;
-  window.open(
-    "https://github.com/gemoniaa/vibeguard",
-    "_blank",
-    "noopener"
-  );
+      input.value = "";
+    }
+    $("keys-note").textContent = "Saved.";
+    await showKeys();
+  } catch (e) { $("keys-note").textContent = e.message; }
 });
+showKeys().catch(() => {});
 
-window.addEventListener("focus", cameBack);
-
-// Check existing star status when opening AI Setup.
-starred().then((gave) => {
+// Improve usage: visit the project page, then the key boxes open. A star only gets a thank you;
+// the keys open with or without it.
+const openKeys = () => { $("review-step").hidden = true; $("opening").hidden = true; $("key-step").hidden = false; };
+const starred = () => call("/api/starred").then((r) => r.starred, () => false);
+let visiting = false;
+async function cameBack() {
+  const gave = await starred();
   $("thanks").hidden = !gave;
-  if (gave) openKeys();
-});}
+  if (!visiting) return;
+  visiting = false;
+  try { localStorage.setItem("reviewed", "1"); } catch { /* asked again next time */ }
+  $("review-step").hidden = true; $("opening").hidden = false;
+  setTimeout(openKeys, 5000); // the same short wait for everyone
+}
 $("review").addEventListener("click", () => {
   visiting = true;
   window.open("https://github.com/gemoniaa/vibeguard", "_blank", "noopener");
