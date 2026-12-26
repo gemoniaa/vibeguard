@@ -9,72 +9,128 @@
   <link rel="stylesheet" href="simple.css">
 </head>
 <body>
-  <header>
-    <a class="brand" href="/">VibeGuard</a>
-    <nav aria-label="Main"><a href="/">Home</a><a href="#help">Help</a><a href="/advanced.html">Advanced</a></nav>
-  </header>
+  <aside>
+    <p class="brand">VibeGuard</p>
+    <nav aria-label="Main">
+      <button type="button" data-view="home" aria-current="page">Check my app</button>
+      <button type="button" data-view="history">Past checks</button>
+      <button type="button" data-view="ai">AI setup</button>
+      <button type="button" data-view="help">Help</button>
+    </nav>
+    <footer>Made by Piyush Nandi</footer>
+  </aside>
 
   <main>
-    <section id="start">
-      <h1>Find and fix security holes in your app</h1>
-      <p class="lead">Free. Runs on your computer.</p>
-      <label for="repo">Your GitHub project</label>
-      <input id="repo" placeholder="username/project" autocomplete="off" spellcheck="false">
-      <label for="agent">AI used for fixing</label>
-      <select id="agent"><option value="gemini">Google Gemini (online)</option><option value="ollama">On my computer (Ollama, unlimited)</option></select>
-      <p id="agent-note" class="lead" role="status"></p>
-      <div id="local" class="item" hidden>
-        <p id="local-pc" class="where"></p>
-        <p id="local-pick"></p>
-        <label for="local-model">Model to use</label>
-        <select id="local-model"></select>
-        <p id="local-warn" class="where"></p>
-        <a id="local-install" class="small" href="https://ollama.com/download" target="_blank" rel="noopener" hidden>Get Ollama</a>
-        <button id="local-setup" class="small" type="button" hidden>Install Ollama</button>
-        <button id="local-download" class="small" type="button" hidden>Download</button>
-        <button id="local-cancel" class="small" type="button" hidden>Cancel</button>
-        <button id="local-refresh" class="small" type="button">Check again</button>
-        <progress id="local-progress" max="100" value="0" hidden></progress>
-        <p id="local-status" role="status"></p>
-      </div>
-      <button id="check" class="big" type="button">Check my app</button>
-      <button id="sample" class="link" type="button">Or try it on a sample app</button>
-    </section>
-
-    <section id="working" hidden aria-live="polite">
-      <div class="spinner" aria-hidden="true"></div>
-      <h2 id="working-title">Checking your app</h2>
-      <p id="working-step" class="lead">This usually takes a short while.</p>
-    </section>
-
-    <section id="results" hidden>
-      <svg id="tick" viewBox="0 0 52 52" aria-hidden="true" hidden><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg>
-      <p id="count" class="count">0</p>
-      <h2 id="verdict"></h2>
-      <p id="detail" class="lead"></p>
-      <button id="fix" class="big" type="button">Fix my app</button>
-      <a id="pr" class="big" target="_blank" rel="noopener" hidden>Review the fix on GitHub</a>
-      <a id="report" class="small" download hidden>Download report</a>
-      <button id="again" class="link" type="button">Check again</button>
-      <div id="list"></div>
-    </section>
-
     <p id="error" class="error" role="alert" hidden></p>
 
-    <section id="history" hidden>
-      <h2>Past checks</h2>
-      <div id="scans"></div>
-    </section>
+    <div id="view-home" class="view">
+      <section id="start">
+        <h1>Check your app for security problems</h1>
+        <div class="card">
+          <div id="signin">
+            <p>Sign in so VibeGuard can read your project and send you the fix. <span class="tip" tabindex="0" data-tip="GitHub is the website where your app's code is saved. VibeGuard changes nothing until you accept a fix.">?</span></p>
+            <button id="login" class="big" type="button">Sign in with GitHub</button>
+            <div id="code" hidden>
+              <p>Type this code on the GitHub page:</p>
+              <p id="user-code" class="count"></p>
+              <button id="open-github" class="big" type="button">Copy code and open GitHub</button>
+              <p class="where">After you approve on GitHub, this screen changes by itself.</p>
+              <button id="check-login" class="small" type="button">I have approved, check now</button>
+            </div>
+          </div>
+          <div id="project" hidden>
+            <p class="where">Signed in as <b id="user"></b> <button id="logout" type="button" class="link">Sign out</button></p>
+            <label for="repo">Choose your project</label>
+            <select id="repo"></select>
+            <button id="check" class="big" type="button">Check my app</button>
+          </div>
+          <button id="sample" class="link" type="button">Try it on a sample app first</button>
+        </div>
+        <p class="lead">Fixes are made by: <b id="ai-name">Google Gemini</b> <button type="button" class="link" data-view="ai">Change</button></p>
+      </section>
 
-    <section id="help">
-      <h2>Help</h2>
-      <p><b>Your GitHub project</b> needs a one-time setup: your GitHub and Gemini keys in the <code>.env</code> file. The sample app needs nothing.</p>
-      <p>With Gemini, code from the affected files is sent to Google. With Ollama, the AI runs on your computer. In both cases, a GitHub project is still downloaded from and sent back to GitHub. Files containing secrets are never given to the AI.</p>
-      <p>No tool can promise your app is 100% secure.</p>
-    </section>
+      <section id="working" hidden aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <h2 id="working-title">Checking your app</h2>
+        <p id="working-step" class="lead">This usually takes a short while.</p>
+      </section>
+
+      <section id="results" hidden>
+        <div class="card summary">
+          <svg id="tick" viewBox="0 0 52 52" aria-hidden="true" hidden><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg>
+          <p id="count" class="count">0</p>
+          <h2 id="verdict"></h2>
+          <p id="detail" class="lead"></p>
+          <button id="fix" class="big" type="button">Fix my app</button>
+          <a id="pr" class="big" target="_blank" rel="noopener" hidden>Accept the fix on GitHub</a>
+          <div id="how" class="steps" hidden>
+            <b>How to accept the fix</b>
+            <ol>
+              <li>Press <b>Accept the fix on GitHub</b>. A page opens in your browser.</li>
+              <li>Scroll down and press the green <b>Merge pull request</b> button. <span class="tip" tabindex="0" data-tip="A pull request is a suggested change. Merge means: add it to your project.">?</span></li>
+              <li>Press <b>Confirm merge</b>. The fix is now in your project.</li>
+              <li>Test your app, then press <b>Check again</b> here.</li>
+            </ol>
+          </div>
+          <div id="rest-box" hidden>
+            <label for="rest-ai">1. Choose your AI tool <span class="tip" tabindex="0" data-tip="The tool you build your app with. The prompt is written for it.">?</span></label>
+            <select id="rest-ai"></select>
+            <p>2. Copy the prompt and paste it into that tool.</p>
+          </div>
+          <button id="rest" class="big" type="button" hidden>Copy prompt for the rest</button>
+          <p class="actions">
+            <button id="again" class="small" type="button">Check again</button>
+            <a id="report" class="small" download hidden>Save report</a>
+            <button id="home" class="small" type="button">Check another app</button>
+          </p>
+        </div>
+        <div id="list"></div>
+        <details id="checked" class="item" hidden><summary>What was checked</summary><div id="areas"></div></details>
+      </section>
+    </div>
+
+    <div id="view-history" class="view" hidden>
+      <h1>Past checks</h1>
+      <p id="no-history" class="lead">No checks yet.</p>
+      <div id="scans"></div>
+    </div>
+
+    <div id="view-ai" class="view" hidden>
+      <h1>AI setup</h1>
+      <div class="card">
+        <label for="agent">AI that fixes your code <span class="tip" tabindex="0" data-tip="Google Gemini works online. Ollama runs the AI on your own computer, so your code is not sent to an AI company." aria-label="Google Gemini works online. Ollama runs the AI on your own computer, so your code is not sent to an AI company.">?</span></label>
+        <select id="agent"><option value="gemini">Google Gemini (online)</option><option value="ollama">On my computer (Ollama)</option></select>
+        <p id="agent-note" class="lead" role="status"></p>
+        <div id="local" hidden>
+          <p id="local-pc" class="where"></p>
+          <p id="local-pick"></p>
+          <label for="local-model">Model to use <span class="tip" tabindex="0" data-tip="A model is the AI's brain. Bigger ones fix better but need a stronger computer." aria-label="A model is the AI's brain. Bigger ones fix better but need a stronger computer.">?</span></label>
+          <select id="local-model"></select>
+          <p id="local-warn" class="where"></p>
+          <a id="local-install" class="small" href="https://ollama.com/download" target="_blank" rel="noopener" hidden>Get Ollama</a>
+          <button id="local-setup" class="small" type="button" hidden>Install Ollama</button>
+          <button id="local-download" class="small" type="button" hidden>Download</button>
+          <button id="local-cancel" class="small" type="button" hidden>Cancel</button>
+          <button id="local-refresh" class="small" type="button">Look again</button>
+          <progress id="local-progress" max="100" value="0" hidden></progress>
+          <p id="local-status" role="status"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="view-help" class="view" hidden>
+      <h1>Help</h1>
+      <div class="card">
+        <p><b>1. Check.</b> Type your GitHub project and press Check my app.</p>
+        <p><b>2. Fix.</b> Press Fix my app, then accept the fix on GitHub.</p>
+        <p><b>3. The rest.</b> Copy the prompt, paste it into your AI tool, then check again.</p>
+        <p>For your own project, sign in with GitHub. Fixes with Google Gemini also need a Gemini key in the <code>.env</code> file. The sample app needs nothing.</p>
+        <p>With Gemini, code from the affected files is sent to Google. With Ollama, the AI runs on your computer. In both cases, a GitHub project is still downloaded from and sent back to GitHub. Files containing secrets are never given to the AI.</p>
+        <p>No tool can promise your app is 100% secure.</p>
+      </div>
+    </div>
   </main>
 
-  <footer>Made by Piyush Nandi</footer>
   <div id="toast" role="status" hidden></div>
   <script type="module" src="simple.js"></script>
 </body>

@@ -23,3 +23,26 @@ test("the report escapes text from the project", () => {
   const html = reportHtml(entry);
   assert.equal(/<script>|<img/.test(html), false);
 });
+
+test("one prompt covers every remaining problem and hides secrets", async () => {
+  const { buildBatchPrompt } = await import("../src/fixmate.js");
+  const text = buildBatchPrompt({ findings: [{ rule: "SECRET-001", title: "password = 'hunter2hunter2'", file: "a.js", line: 3, fix: "Move it." }, { rule: "X-1", title: "two", file: "b.js", line: 1, fix: "Fix it." }] });
+  assert.match(text, /these 2 security problems/);
+  assert.match(text, /2\. two/);
+  assert.equal(text.includes("hunter2"), false);
+});
+
+test("tests still run inside the desktop app, and keys stay hidden from them", async () => {
+  const { safeEnv } = await import("../src/verify.js");
+  process.env.ELECTRON_RUN_AS_NODE = "1";
+  process.env.GEMINI_API_KEY ||= "placeholder";
+  assert.equal(safeEnv().ELECTRON_RUN_AS_NODE, "1");
+  assert.equal(safeEnv().GEMINI_API_KEY, undefined);
+  delete process.env.ELECTRON_RUN_AS_NODE;
+});
+
+test("a key that cannot write is reported in plain words, before the AI runs", async () => {
+  const { assertCanWrite } = await import("../src/secure.js");
+  const octokit = { git: { createBlob: async () => { throw new Error("Resource not accessible by personal access token - https://docs.github.com/x"); } } };
+  await assert.rejects(assertCanWrite(octokit, "me", "app"), /cannot change it/);
+});

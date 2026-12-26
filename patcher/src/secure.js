@@ -39,9 +39,18 @@ export async function liveChecks({ url, domain, headers = checkLiveHeaders, dns 
   return { findings, notes };
 }
 
+export const NO_WRITE = "Your GitHub key can read this project but cannot change it. Press Check another app, then Sign out, then Sign in with GitHub.";
+export const friendly = (e) => (/not accessible by (personal access token|integration)/i.test(e.message) ? new Error(NO_WRITE) : e);
+
+/** Asked before the AI starts: storing one tiny unused file shows whether the key may change the project. */
+export async function assertCanWrite(octokit, owner, repo) {
+  try { await octokit.git?.createBlob?.({ owner, repo, content: "vibeguard", encoding: "utf-8" }); } catch (e) { throw friendly(e); }
+}
+
 export async function securePr({ src, appDir = ".", owner, repo, config, octokit, fetchImpl, log, deps, url, domain }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-fix-"));
   try {
+    if (octokit) await assertCanWrite(octokit, owner, repo);
     const target = path.join(src, appDir);
     const result = await fixProject({ target, out: path.join(work, "out"), config, fetchImpl, log, deps });
     const files = changedFiles(target, result.out, appDir);
@@ -51,7 +60,8 @@ export async function securePr({ src, appDir = ".", owner, repo, config, octokit
     result.notes.push(...live.notes);
     let pr = null;
     if (octokit && files.length) {
-      pr = await openPullRequest({ octokit, owner, repo, files, title: "VibeGuard: security fixes (needs testing)", body: toMarkdown(result).slice(0, 60000) });
+      pr = await openPullRequest({ octokit, owner, repo, files, title: "VibeGuard: security fixes (needs testing)", body: toMarkdown(result).slice(0, 60000) })
+        .catch((e) => { throw friendly(e); });
     }
     return { result, files, pr };
   } finally {
@@ -100,6 +110,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const report = path.join(repoRoot, "data/fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, toMarkdown(result));
+    fs.writeFileSync(path.join(repoRoot, "data/fix-result.json"), JSON.stringify({ fixed: result.fixed.length, left: result.left, stack: result.stack.detected }));
     console.log(`\nFixed (needs testing): ${result.fixed.length}\nStill needs you: ${result.left.length}\nFiles changed: ${files.length}`);
     for (const n of result.notes) console.log(`NOTE: ${n}`);
     console.log(pr ? `Pull request: ${pr.url}` : openPr ? "No safe changes, so no pull request." : "Preview only. Add --pr to open a pull request.");

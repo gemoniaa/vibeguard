@@ -11,9 +11,36 @@ const LEVEL = { CRITICAL: "Urgent", HIGH: "Important", MEDIUM: "Improve" };
 let target = null; // { mode, repo }
 let assistant = "cursor";
 let found = [];
+const TIPS = {
+  CRITICAL: "Fix this now. Someone could break in or steal data.",
+  HIGH: "Fix this soon. It makes an attack much easier.",
+  MEDIUM: "Makes your app safer. Fix it when you can.",
+};
+const AREA_NAMES = {
+  auth: "Signing in", authz: "Who can see what", database: "Database rules", api: "Requests to your server", secrets: "Passwords and keys",
+  session: "Staying signed in", injection: "Harmful input", browser: "Browser protection", abuse: "Too many requests", data: "Private data",
+  upload: "File uploads", dependencies: "Outside packages", server: "Server settings", logging: "Error records and backups", ai: "AI features",
+};
+const AREA_STATE = {
+  PASS: ["Looks good", "Automatic checks found nothing here. That is not a guarantee."],
+  FAIL: ["Problem found", "See the problems listed above."],
+  "NEEDS REVIEW": ["Have a look", "Something here can be improved."],
+  "NOT VERIFIED": ["Could not check", "This needs a test by a person on the running app."],
+};
+const hint = (text) => { const n = el("span", { className: "tip", tabIndex: 0, textContent: "?", ariaLabel: text }); n.dataset.tip = text; return n; };
+
+function view(name) {
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== `view-${name}`;
+  for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === name);
+  fail("");
+}
+for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => view(b.dataset.view));
 
 function show(id) { for (const s of ["start", "working", "results"]) $(s).hidden = s !== id; }
-function fail(message) { $("error").textContent = message; $("error").hidden = !message; }
+function fail(message) {
+  $("error").textContent = message; $("error").hidden = !message;
+  if (message) $("error").scrollIntoView({ block: "nearest" });
+}
 let toastTimer;
 function toast(text) {
   $("toast").textContent = text; $("toast").hidden = false;
@@ -74,7 +101,7 @@ async function renderList(findings) {
     const info = EXPLAIN[f.rule];
     const mark = marks.find((m) => m.key === `${f.rule}|${f.file}|${f.title}`);
     return el("details", { className: "item" },
-      el("summary", {}, el("span", { className: `tag ${f.severity}`, textContent: LEVEL[f.severity] }), info ? info.what : f.title),
+      el("summary", {}, el("span", { className: `tag ${f.severity}`, textContent: LEVEL[f.severity] }), info ? info.what : f.title, hint(TIPS[f.severity] || "")),
       info && el("p", { textContent: info.risk }),
       el("p", { className: "where", textContent: `${f.title} (${f.file}, line ${f.line})` }),
       mark?.status === "unresolved" && el("p", { textContent: "Your last change did not fix this. Copy the prompt again." }),
@@ -90,6 +117,7 @@ async function renderList(findings) {
 async function check(next) {
   target = next;
   fail(""); show("working");
+  $("rest").hidden = true; $("rest-box").hidden = true; $("how").hidden = true;
   $("working-title").textContent = "Checking your app";
   let report = null;
   try {
@@ -100,7 +128,12 @@ async function check(next) {
     const n = report.summary.total;
     const skipped = report.areas.filter((a) => a.status === "NOT VERIFIED").length;
     headline(n, n ? `problem${n === 1 ? "" : "s"} found` : "No problems found",
-      `${report.summary.CRITICAL} urgent. ${skipped} of 15 areas could not be fully checked (see Advanced).`);
+      `${report.summary.CRITICAL} urgent. ${skipped} of 15 areas could not be fully checked (open "What was checked" below).`);
+    $("areas").replaceChildren(...report.areas.map((a) => {
+      const [label, why] = AREA_STATE[a.status];
+      return el("div", { className: `status ${a.status.split(" ")[0]}` }, el("span", { textContent: AREA_NAMES[a.id] || a.name }), el("span", {}, el("b", { textContent: label }), hint([why, a.note, a.manual].filter(Boolean).join(" "))));
+    }));
+    $("checked").hidden = !report.areas.length;
     $("fix").hidden = !n; $("fix").disabled = false; $("pr").hidden = true;
     found = report.findings;
     const { id, gone, fresh } = report.scan;
@@ -112,30 +145,63 @@ async function check(next) {
   } catch (e) { show("start"); fail(e.message); }
 }
 
+function showFixed(fixed, total) {
+  $("tick").toggleAttribute("hidden", fixed !== total);
+  $("count").hidden = false; $("count").textContent = `${fixed}/${total}`;
+  $("verdict").textContent = "problems fixed";
+}
+async function fillAssistants() {
+  const { assistants } = await (await call("/api/fixmate", { action: "status" })).json();
+  $("rest-ai").replaceChildren(...assistants.map((a) => el("option", { value: a.id, textContent: a.label })));
+  $("rest-ai").value = assistant;
+}
+$("rest-ai").addEventListener("change", (e) => (assistant = e.target.value));
+function showRest(left) {
+  $("rest").hidden = !left;
+  $("rest-box").hidden = !left;
+  if (left) fillAssistants().catch((e) => fail(e.message));
+  $("rest").textContent = `Copy prompt for the other ${left}`;
+}
+$("rest").addEventListener("click", async () => {
+  try {
+    const { prompt } = await (await call("/api/left-prompt", { assistant })).json();
+    await navigator.clipboard.writeText(prompt);
+    toast("Copied. Paste it into your AI tool, then press Check again.");
+  } catch (e) { fail(e.message); }
+});
+
 async function fix() {
   const repo = target.mode === "repo";
   if (repo && !confirm("VibeGuard will open a pull request on your GitHub project. Your code does not change until you accept it. Continue?")) return;
   fail(""); show("working");
   $("working-title").textContent = "Fixing your app";
   $("working-step").textContent = "This can take a few minutes. Keep this window open.";
-  let patch = null, pr = "", passed = null;
+  let patch = null, pr = "", passed = null, result = null;
   try {
     await job("/api/patch", { ...target, appDir: ".", openPr: repo, agent: $("agent").value, model: chosen }, (ev) => {
       if (ev.type === "patch-report") patch = ev.report;
       if (ev.type === "gate-result") passed = ev.passed;
       if (ev.type === "pr") pr = ev.url;
+      if (ev.type === "fix-result") result = ev;
     });
-    $("fix").hidden = true;
     if (repo) {
-      $("count").hidden = true; $("tick").toggleAttribute("hidden", !pr);
-      $("verdict").textContent = pr ? "Your fix is ready" : "No automatic fix was made";
-      $("detail").textContent = pr ? "Open it on GitHub, read the summary, then accept it." : "Use the fix prompts below.";
-      if (pr) { $("pr").href = pr; $("pr").hidden = false; }
+      if (!result) throw new Error("The fix did not finish. Please try again.");
+      $("fix").hidden = true;
+      const left = result.left.length;
+      showFixed(result.fixed, result.fixed + left);
+      $("detail").textContent = pr ? "1. Accept the fix on GitHub.  2. Test your app.  3. Paste the prompt for the rest into your AI tool." : "No code was changed automatically. Use the prompt below.";
+      if (pr) { $("pr").href = pr; $("pr").hidden = false; $("how").hidden = false; }
+      showRest(left);
+      $("list").replaceChildren(...result.left.map((f) => el("div", { className: "item" },
+        el("p", { textContent: EXPLAIN[f.rule]?.what || f.title }),
+        el("p", { className: "where", textContent: `${f.title} (${f.file}, line ${f.line})` }))));
     } else {
       if (!patch || passed === false) throw new Error("The fix did not pass its safety tests, so it was not accepted.");
       const left = patch.summary.after.total;
-      headline(left, left ? "problems still need you" : "All found problems are fixed",
-        `${patch.summary.before.total - left} fixed in a safe copy of the sample app.`);
+      $("fix").hidden = true;
+      showFixed(patch.summary.before.total - left, patch.summary.before.total);
+      $("detail").textContent = "Fixed in a safe copy of the sample app.";
+      showRest(left);
       // show only what is left; the sample app itself is not changed
       const still = new Set(patch.remaining);
       await renderList(found.filter((f) => still.has(`${f.rule}|${f.file}|${f.title}`)));
@@ -146,10 +212,9 @@ async function fix() {
 
 $("check").addEventListener("click", () => {
   const repo = $("repo").value.trim();
-  if (!repo) return fail("Type your project as username/project, or try the sample app.");
+  if (!repo) return fail("Choose a project first, or try the sample app.");
   check({ mode: "repo", repo });
 });
-$("repo").addEventListener("keydown", (e) => e.key === "Enter" && $("check").click());
 $("sample").addEventListener("click", () => check({ mode: "demo" }));
 $("again").addEventListener("click", () => check(target));
 $("fix").addEventListener("click", fix);
@@ -286,17 +351,69 @@ async function transfer({ button, path, body, question, label, done }) {
 const download = () => transfer({ button: "local-download", path: "/api/local-ai/pull", body: { model: chosen }, question: `Download ${chosen} (${sizeOf(chosen)} GB) to your computer?`, label: "Downloading", done: "Model downloaded." });
 const setupOllama = () => transfer({ button: "local-setup", path: "/api/local-ai/install", body: {}, question: $("local-setup").textContent === "Start Ollama" ? "" : "Install Ollama on this computer? VibeGuard downloads it (about 2 GB) from Ollama's official GitHub page, checks the signature and installs it.", label: "Downloading Ollama", done: "Ollama is ready." });
 $("local-setup").addEventListener("click", setupOllama);
-$("agent").addEventListener("change", localSetup);
+$("agent").addEventListener("change", () => {
+  $("ai-name").textContent = $("agent").value === "ollama" ? "AI on your computer (Ollama)" : "Google Gemini";
+  localSetup();
+});
+$("home").addEventListener("click", () => { fail(""); show("start"); });
 $("local-refresh").addEventListener("click", localSetup);
 $("local-download").addEventListener("click", download);
 
 // ---------- past checks ----------
 async function loadHistory() {
   const { scans } = await (await fetch("/api/history")).json();
-  $("history").hidden = !scans.length;
+  $("no-history").hidden = !!scans.length;
   $("scans").replaceChildren(...scans.slice(0, 10).map((s) => el("div", { className: "item" },
     el("p", { textContent: `${s.project} · ${new Date(s.at).toLocaleString("en-IN")}` }),
     el("p", { className: "where", textContent: `${s.total} problems, ${s.urgent} urgent${s.gone === null ? "" : ` · ${s.gone} no longer found, ${s.fresh} new`}` }),
     el("a", { className: "small", href: `/api/report/${s.id}`, download: "", textContent: "Download report" }))));
 }
 loadHistory();
+
+// ---------- sign in with GitHub ----------
+// The server does the waiting and remembers the sign-in; the page only shows it.
+let login = null, watching = null, shownUser = null;
+async function github() {
+  const state = await (await fetch("/api/github")).json();
+  const { user, pending, canSignIn } = state;
+  login = pending;
+  $("signin").hidden = !!user; $("project").hidden = !user;
+  $("login").hidden = !!pending; $("code").hidden = !pending;
+  $("login").disabled = !canSignIn;
+  if (pending) $("user-code").textContent = pending.userCode;
+  clearTimeout(watching);
+  if (pending) watching = setTimeout(() => github().catch(() => {}), 2000);
+  if (state.error) fail(state.error);
+  if (!user) { shownUser = null; return state; }
+  if (user === shownUser) return state;
+  shownUser = user;
+  $("user").textContent = user;
+  try {
+    const { repos } = await (await call("/api/github/repos", {})).json();
+    $("repo").replaceChildren(el("option", { value: "", textContent: repos.length ? "Select a project" : "No projects found" }), ...repos.map((r) => el("option", { value: r, textContent: r })));
+  } catch (e) { shownUser = null; fail(e.message); }
+  return state;
+}
+$("login").addEventListener("click", async () => {
+  fail("");
+  try { await call("/api/github/login", {}); await github(); } catch (e) { fail(e.message); }
+});
+$("check-login").addEventListener("click", async () => {
+  fail("");
+  try {
+    await call("/api/github/check-now", {});
+    const { user, error } = await github();
+    toast(user ? "Signed in." : error || "GitHub has not confirmed it yet. Try again in a few seconds.");
+  } catch (e) { fail(e.message); }
+});
+$("open-github").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(login.userCode).catch(() => {});
+  window.open(login.url, "_blank", "noopener");
+});
+$("logout").addEventListener("click", async () => {
+  if (!confirm("Sign out of GitHub in VibeGuard?")) return;
+  await call("/api/github/logout", {}).catch((e) => fail(e.message));
+  await github();
+});
+window.addEventListener("focus", () => github().catch(() => {})); // coming back from the browser
+github().catch((e) => fail(e.message));

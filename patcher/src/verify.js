@@ -7,7 +7,8 @@ const IGNORE_IN_DIFF = new Set(["package-lock.json"]);
 
 // Only these variables reach tests and builds, so AI-written code never sees API keys or tokens.
 const ENV_ALLOW = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
-  "ComSpec", "COMSPEC", "PATHEXT", "LANG", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramData", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS"];
+  "ComSpec", "COMSPEC", "PATHEXT", "LANG", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramData", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS",
+  "ELECTRON_RUN_AS_NODE"]; // inside the desktop app, this makes our own program run scripts like Node
 
 export function safeEnv(extra = {}) {
   const env = {};

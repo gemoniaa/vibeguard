@@ -111,3 +111,21 @@ export function verify(record, report, project) {
   const gone = !now.length || (now.length < record.count && !now.some((f) => f.snippet === record.snippet));
   return gone ? "resolved" : "unresolved";
 }
+
+/** One prompt for everything the automatic fix could not do. */
+export function buildBatchPrompt({ findings, assistant = "other", stack = [] }) {
+  const [name, note] = ASSISTANTS[assistant] || ASSISTANTS.other;
+  const problems = findings.map((f, i) => {
+    const info = EXPLAIN[f.rule];
+    const where = /^(\(|dns:|url:)/.test(f.file) ? f.file : `${f.file}, around line ${f.line}`;
+    const secret = f.rule.startsWith("SECRET") || /^(LEAK|HIST)/.test(f.rule);
+    return `${i + 1}. ${f.title}\n   Where: ${where}${info ? `\n   Why it matters: ${info.risk}` : ""}\n   What to change: ${f.fix || info?.fix}${secret ? "\n   This key has leaked: also tell me how to replace it at the provider." : ""}`;
+  });
+  return redact([
+    `Fix these ${findings.length} security problems in my project. (Prompt prepared for ${name}.)`,
+    note,
+    `Stack: ${stack.join(", ") || "not detected, ask me"}`,
+    problems.join("\n\n"),
+    "Rules:\n- Fix them one at a time and fix the real cause on the server side.\n- Keep every existing feature, page and design working.\n- Never write a password, key or token into code; use environment variables.\n- Do not hide a warning or switch off a security check.\n- If something must be done on a website (hosting, DNS, a provider account), give me the exact clicks.\n- At the end, list what you changed and how I can test it. I will scan again to verify.",
+  ].join("\n\n"));
+}
