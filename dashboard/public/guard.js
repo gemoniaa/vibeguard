@@ -108,16 +108,24 @@ $("save-keys").addEventListener("click", async () => {
 });
 showKeys().catch(() => {});
 
-// Improve usage: visit the project page first, then the key boxes open. Nothing on GitHub is checked or required.
-const openKeys = () => { $("review-step").hidden = true; $("key-step").hidden = false; };
-try { if (localStorage.getItem("reviewed")) openKeys(); } catch { /* asked again next time */ }
+// Improve usage: visit the project page, then the key boxes open. A star only gets a thank you;
+// the keys open with or without it.
+const openKeys = () => { $("review-step").hidden = true; $("opening").hidden = true; $("key-step").hidden = false; };
+const starred = () => call("/api/starred").then((r) => r.starred, () => false);
+let visiting = false;
+async function cameBack() {
+  const gave = await starred();
+  $("thanks").hidden = !gave;
+  if (!visiting) return;
+  visiting = false;
+  try { localStorage.setItem("reviewed", "1"); } catch { /* asked again next time */ }
+  $("review-step").hidden = true; $("opening").hidden = false;
+  setTimeout(openKeys, 5000); // the same short wait for everyone
+}
 $("review").addEventListener("click", () => {
+  visiting = true;
   window.open("https://github.com/gemoniaa/vibeguard", "_blank", "noopener");
-  try { localStorage.setItem("reviewed", "1"); } catch { /* fine */ }
-  openKeys();
 });
-
-// Say thank you to people who starred. Checked again when they come back from the browser.
-const thank = () => call("/api/starred").then((r) => { $("thanks").hidden = !r.starred; }).catch(() => {});
-thank();
-window.addEventListener("focus", thank);
+window.addEventListener("focus", cameBack);
+try { if (localStorage.getItem("reviewed")) openKeys(); } catch { /* fine */ }
+starred().then((gave) => { $("thanks").hidden = !gave; });
