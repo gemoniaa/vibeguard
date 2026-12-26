@@ -8,7 +8,7 @@ const el = (tag, props = {}, ...kids) => {
   n.append(...kids.filter(Boolean));
   return n;
 };
-const LEVEL = { CRITICAL: "Urgent", HIGH: "Important", MEDIUM: "Improve" };
+const LEVEL = { CRITICAL: "Urgent", HIGH: "Important", MEDIUM: "Improve", LOW: "Check" };
 let target = null; // { mode, repo }
 let assistant = "cursor";
 let found = [];
@@ -16,6 +16,7 @@ const TIPS = {
   CRITICAL: "Fix this now. Someone could break in or steal data.",
   HIGH: "Fix this soon. It makes an attack much easier.",
   MEDIUM: "Makes your app safer. Fix it when you can.",
+  LOW: "Not confirmed. Look at it when you have time.",
 };
 const AREA_NAMES = {
   auth: "Signing in", authz: "Who can see what", database: "Database rules", api: "Requests to your server", secrets: "Passwords and keys",

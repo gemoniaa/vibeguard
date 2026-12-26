@@ -35,3 +35,4 @@ data/*.md
 
 data/
 access.json
+release/

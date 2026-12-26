@@ -5,8 +5,32 @@ const JS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svel
 const SKIP = /(^|\/)(tests?|__tests__|vendor|public\/vendor)\/|\.(test|spec|min)\./;
 const ESCAPED = /escape|esc\(|sanitize|DOMPurify|encodeURI/i;
 
+// Places in code where data arrives from outside the program.
+const SOURCE = /\blocation\.(?:search|hash|href|pathname)\b|\bdocument\.(?:URL|referrer|cookie)\b|URLSearchParams|searchParams|\.value\b|\b(?:local|session)Storage\b|\b(?:e|ev|evt|event)\.data\b|\bfetch\s*\(|\baxios\b|\.json\s*\(|\bsupabase\b|\bgetDocs?\s*\(|\breq(?:uest)?\.(?:query|body|params)\b|\bprompt\s*\(/;
+
+/** Names that visibly receive outside data in this file (follows assignments, loops and callbacks). */
+function outsideNames(text) {
+  const names = new Set();
+  const uses = (s) => SOURCE.test(s) || [...names].some((n) => new RegExp(`(?<![.\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`).test(s));
+  const add = (list) => {
+    for (const n of list.match(/[A-Za-z_$][\w$]*/g) || []) names.add(n);
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    for (const m of text.matchAll(/\b(?:const|let|var)\s+(\{[^}=]*\}|\[[^\]=]*\]|[A-Za-z_$][\w$]*)\s*=\s*([^;\n]+)/g)) if (uses(m[2])) add(m[1]);
+    for (const m of text.matchAll(/\bfor\s*\(\s*(?:const|let|var)\s+(\{[^}]*\}|[A-Za-z_$][\w$]*)\s+of\s+([^)\n]+)/g)) if (uses(m[2])) add(m[1]);
+    for (const m of text.matchAll(/([^;\n]*?)\.(?:forEach|map|then|filter)\(\s*(?:async\s*)?(?:function\s*)?\(?\s*(\{[^}]*\}|[A-Za-z_$][\w$]*)/g)) if (uses(m[1])) add(m[2]);
+  }
+  return uses;
+}
+
+/** The parts of an HTML write that are not fixed text. */
+const inserted = (chunk) => [
+  ...[...chunk.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]),
+  chunk.replace(/^[^=(]*[=(]/, "").replace(/`[^`]*`|"[^"]*"|'[^']*'/g, " "),
+];
+
 const RULES = [
-  { rule: "XSS-001", cat: "injection", severity: "HIGH", title: "Unescaped data written into HTML (XSS)",
+  { rule: "XSS-001", cat: "injection", severity: "HIGH", title: "Outside data is written into HTML without escaping (XSS)",
     re: /\.(?:innerHTML|outerHTML)\s*\+?=\s*`[^`]*\$\{[^`]*`|\.(?:innerHTML|outerHTML)\s*\+?=\s*[^;\n`'"]*["'][^;\n]*\+|insertAdjacentHTML\([^,]+,\s*`[^`]*\$\{[^`]*`/g,
     ok: ESCAPED, fix: "Use textContent, or escape every value before adding it to HTML." },
   { rule: "XSS-002", cat: "injection", severity: "HIGH", title: "dangerouslySetInnerHTML without sanitising (XSS)",
@@ -58,6 +82,7 @@ export function scanWeb(root, files) {
     const raw = read(file);
     if (raw.split("\n").some((l) => l.length > 5000)) continue; // minified bundle
     const text = ext === ".py" ? raw.replace(/#[^\n]*/g, (m) => " ".repeat(m.length)) : ext === ".html" ? raw : stripJsComments(raw);
+    const fromOutside = outsideNames(text);
     const browser = ext === ".html" || ext === ".vue" || ext === ".svelte" || /^\s*["']use client["']/m.test(raw);
 
     for (const rule of RULES) {
@@ -70,7 +95,10 @@ export function scanWeb(root, files) {
         const chunk = text.slice(m.index, stop === -1 ? undefined : stop);
         if (rule.ok?.test(chunk)) continue;
         const line = lineOf(text, m.index);
-        out.push(finding({ category: rule.cat, rule: rule.rule, severity: rule.severity, title: rule.title,
+        // Say "outside data" only when the code shows it. Otherwise report it as unconfirmed.
+        const known = rule.rule !== "XSS-001" || inserted(chunk).some(fromOutside);
+        out.push(finding({ category: rule.cat, rule: known ? rule.rule : "XSS-003", severity: known ? rule.severity : "LOW",
+          title: known ? rule.title : "Text is added as HTML without escaping (source not confirmed)",
           file: r, line, snippet: lineText(raw, line), fix: rule.fix }));
         if (++count === 5) break; // keep the report readable
       }

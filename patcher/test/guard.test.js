@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { acceptFix, undoFix, fixStatus, setProtection, needsPerson } from "../src/protect.js";
-import { chainGenerate, restAll } from "../src/chain.js";
+import { chainGenerate, restAll, buildChain } from "../src/chain.js";
 import { checkConnections, surface, notesFor } from "../src/map.js";
 
 const repo = "me/app";
@@ -80,4 +80,31 @@ test("an edit may not remove exports or routes; callers are listed", () => {
   assert.deepEqual(surface("export default function x(){}").includes("default"), true);
   const map = { "app/api/x/route.js": { imports: [], exports: ["GET"], calls: [] }, "app/page.js": { imports: [], exports: [], calls: ["/api/x"] } };
   assert.match(notesFor(map, "app/api/x/route.js"), /Used by: app\/page\.js/);
+});
+
+test("the shared server is asked with the GitHub sign-in, and a person's own key comes first", async () => {
+  restAll();
+  const chain = buildChain({ GITHUB_TOKEN: "t", GEMINI_API_KEY: "k" });
+  assert.deepEqual(chain.map((p) => p.type), ["gemini", "gemini", "server", "ollama"]);
+  const server = chain.find((p) => p.type === "server");
+  const old = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "t";
+  let sent;
+  const answer = await chainGenerate({ chain: [server], system: "s", build: () => "File: a.js", fetchImpl: async (url, o) => { sent = o; return { ok: true, json: async () => ({ text: "[]" }) }; } });
+  if (old === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = old;
+  assert.equal(answer.name, "VibeGuard AI");
+  assert.equal(sent.headers["x-github-token"], "t");
+  restAll();
+});
+
+test("only free services are in the chain, and a small one is skipped when the prompt is too big", async () => {
+  restAll();
+  const chain = buildChain({ GEMINI_API_KEY: "g", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "o", NVIDIA_API_KEY: "n" });
+  assert.deepEqual(chain.map((p) => p.name), ["Gemini Flash", "Gemini Flash-Lite", "GPT-OSS (Groq)", "Qwen (Groq)", "OpenRouter free", "Ollama (your PC)"]);
+  const asked = [];
+  const answer = await chainGenerate({ chain: [chain[2], chain[4]], system: "s", build: () => "x".repeat(20000),
+    fetchImpl: async (url) => { asked.push(url); return { ok: true, json: async () => ({ choices: [{ message: { content: "[]" } }] }) }; } });
+  assert.equal(answer.name, "OpenRouter free");
+  assert.equal(asked.length, 1);
+  restAll();
 });

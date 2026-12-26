@@ -55,7 +55,7 @@ if (!passiveOnly && !fs.existsSync(target)) {
   process.exit(1);
 }
 
-const ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+const ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 const files = passiveOnly ? [] : walk(target);
 const notes = [];
 const stack = detectStack(files);
@@ -143,7 +143,7 @@ findings = findings
     a.title.localeCompare(b.title))
   .map((f, i) => ({ id: `VG-${String(i + 1).padStart(3, "0")}`, ...f }));
 
-const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
 const byCategory = {};
 step(95, "Preparing your results");
 for (const f of findings) {

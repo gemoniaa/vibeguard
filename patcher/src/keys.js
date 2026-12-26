@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { protect, unprotect } from "./github-auth.js";
 
-export const KEY_NAMES = ["GEMINI_API_KEY", "NVIDIA_API_KEY", "OPENROUTER_API_KEY"];
+export const KEY_NAMES = ["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"];
 const file = () => path.join(process.env.VIBEGUARD_HOME || path.join(os.homedir(), ".vibeguard"), "keys.json");
 const read = () => { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return {}; } };
 export const hasKey = (n, env = process.env) => !!env[n] && !env[n].startsWith("your-");

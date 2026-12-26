@@ -22,6 +22,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      id-token: write # lets the run prove who it is to the VibeGuard AI server
     outputs:
       branch: ${{ steps.fix.outputs.branch }}
     steps:
@@ -35,7 +36,7 @@ jobs:
         env:
           APP_DIR: ${{ vars.APP_DIR || '.' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |

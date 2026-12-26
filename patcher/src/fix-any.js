@@ -171,7 +171,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
   // Package problems are reported once; editing source files cannot change them.
   const packages = deps ? audit(dest, ["--deps"]) : { findings: [], notes: [] };
   const byFile = new Map(); // Map.groupBy needs Node 21+
-  for (const f of before.findings) if (AI_RULES.test(f.rule)) byFile.set(f.file, [...(byFile.get(f.file) || []), f]);
+  for (const f of before.findings) if (AI_RULES.test(f.rule) && f.rule !== "XSS-003") byFile.set(f.file, [...(byFile.get(f.file) || []), f]);
   const secretFiles = new Set(before.findings.filter((f) => f.rule.startsWith("SECRET")).map((f) => f.file));
   let current = before.findings;
   const notes = [];
@@ -207,9 +207,10 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
       log(`Fixing ${file} (try ${turn})`);
       try {
         const list = problems.map((f) => `- line ${f.line}: ${f.title}. ${f.fix}`).join("\n");
-        const build = (local) => {
+        const build = (local, limit) => {
           if (local && config.chain && original.length > OLLAMA_MAX_BYTES) throw new Error("file too large for the local model");
-          const others = local && config.chain ? (small ??= projectContext(dest, posix, hidden, CONTEXT.ollama)).text : context.text;
+          const others = limit ? projectContext(dest, posix, hidden, limit).text
+            : local && config.chain ? (small ??= projectContext(dest, posix, hidden, CONTEXT.ollama)).text : context.text;
           return `File: ${file}\nProblems:\n${list}\n${feedback}\n\nProject map:\n${notesFor(map, posix)}\n\nOther project files (read only):${others}\n\nFile to fix: ${file}\nFile contents:\n${original}`;
         };
         let reply;

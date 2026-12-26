@@ -111,10 +111,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`Local mode: ${local.model}. Your code is not sent to any AI service.`);
     }
     const { result, files, pr } = await securePr({ src, appDir, owner, repo, config, octokit, log: console.log, deps: true, url: arg("url"), domain: arg("domain") });
-    const report = path.join(repoRoot, "data/fix-report.md");
+    const report = path.join(process.env.VIBEGUARD_DATA || path.join(repoRoot, "data"), "fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, toMarkdown(result));
-    fs.writeFileSync(path.join(repoRoot, "data/fix-result.json"), JSON.stringify({ fixed: result.fixed.length, left: result.left, stack: result.stack.detected }));
+    fs.writeFileSync(path.join(process.env.VIBEGUARD_DATA || path.join(repoRoot, "data"), "fix-result.json"), JSON.stringify({ fixed: result.fixed.length, left: result.left, stack: result.stack.detected }));
     console.log(`\nFixed (needs testing): ${result.fixed.length}\nStill needs you: ${result.left.length}\nFiles changed: ${files.length}`);
     for (const n of result.notes) console.log(`NOTE: ${n}`);
     console.log(pr ? `Pull request: ${pr.url}` : openPr ? "No safe changes, so no pull request." : "Preview only. Add --pr to open a pull request.");

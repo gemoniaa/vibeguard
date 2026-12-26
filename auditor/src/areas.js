@@ -37,7 +37,7 @@ export function buildAreas(findings, ctx) {
     else if (["browser", "abuse"].includes(id) && !ctx.web) gap = "No website or server was found in this project.";
 
     let status;
-    if (list.length) status = list[0].severity === "MEDIUM" ? "NEEDS REVIEW" : "FAIL";
+    if (list.length) status = ["MEDIUM", "LOW"].includes(list[0].severity) ? "NEEDS REVIEW" : "FAIL";
     else status = gap || manual ? "NOT VERIFIED" : "PASS";
 
     return {

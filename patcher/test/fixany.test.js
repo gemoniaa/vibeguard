@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fixProject, applyEdits, aiConfig } from "../src/fix-any.js";
 
-const PAGE = "<script>\nel.innerHTML = `<b>${name}</b>`;\n</script>\n";
+const PAGE = "<script>\nconst name = location.hash;\nel.innerHTML = `<b>${name}</b>`;\n</script>\n";
 const reply = (edits) => async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(edits) }] } }] }) });
 
 function setup(t) {

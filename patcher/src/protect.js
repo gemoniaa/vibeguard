@@ -102,7 +102,6 @@ export async function setProtection(octokit, repository, { on, auto = false, app
       if (existing) await call("DELETE /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW, sha: existing.sha, message: "Turn off VibeGuard auto-protect [vibeguard undo]" });
       return;
     }
-    if (!Object.keys(keys).length) throw new Error("Add at least one AI key on the AI setup page first.");
     for (const [n, v] of [["VIBEGUARD_REPO", tool], ["APP_DIR", appDir], ["VIBEGUARD_AUTO_MERGE", String(!!auto)]]) await setVariable(call, n, v);
     const pub = await call("GET /repos/{owner}/{repo}/actions/secrets/public-key");
     for (const [name, value] of Object.entries(keys)) {

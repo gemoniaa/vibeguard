@@ -5,7 +5,8 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// the installed app carries a copy of the engine beside it; in development it is the project folder
+const root = app.isPackaged ? path.join(process.resourcesPath, "engine") : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let server = null;
 let win = null;
 
@@ -17,9 +18,9 @@ const freePort = () => new Promise((resolve, reject) => {
 async function startServer() {
   const port = await freePort();
   // Electron contains Node, so the dashboard and its scans run without a second window
-  server = spawn(process.execPath, [path.join(root, "dashboard", "server.js")], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DASHBOARD_PORT: String(port) },
-  });
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", DASHBOARD_PORT: String(port) };
+  if (app.isPackaged) env.VIBEGUARD_DATA = path.join(app.getPath("userData"), "data");
+  server = spawn(process.execPath, [path.join(root, "dashboard", "server.js")], { env });
   let errors = "";
   server.stderr.on("data", (d) => (errors = (errors + d).slice(-1500)));
   await new Promise((resolve, reject) => {

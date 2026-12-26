@@ -254,9 +254,14 @@ export const EXPLAIN = {
   "fix": "Remove it and create a new key."
  },
  "XSS-001": {
-  "what": "User text is added to the page as real code.",
-  "risk": "Someone can steal your users' logins or data.",
+  "what": "Data from outside your code (address bar, input box, storage or server) is added to the page as HTML.",
+  "risk": "If that data contains a script, it can run in the visitor's browser.",
   "fix": "Show it as plain text."
+ },
+ "XSS-003": {
+  "what": "A value is added to the page as HTML without escaping. VibeGuard could not see where the value comes from.",
+  "risk": "No risk if you write the value yourself. It matters only if a visitor or server can change it.",
+  "fix": "Check where the value comes from. VibeGuard does not change this automatically."
  },
  "XSS-002": {
   "what": "Raw HTML is placed on the page without cleaning.",

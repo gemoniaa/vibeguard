@@ -30,9 +30,19 @@ test("Express monorepo: stack found, unsafe routes flagged", (t) => {
 
 test("HTML app: XSS and browser password check flagged, escaped output is not", (t) => {
   const r = project(t, {
-    "a.html": "<script>el.innerHTML = `<b>${user.name}</b>`;\nif (password === expected) go();\nel.innerHTML = `<b>${escapeHtml(x)}</b>`;</script>",
+    "a.html": "<script>const user = await (await fetch(url)).json();\nel.innerHTML = `<b>${user.name}</b>`;\nif (password === expected) go();\nel.innerHTML = `<b>${escapeHtml(x)}</b>`;</script>",
   });
   assert.deepStrictEqual(r.rules, ["AUTH-001", "XSS-001"]);
+});
+
+test("HTML writes with no visible outside source are only unconfirmed", (t) => {
+  const r = project(t, { "boot.js": "const lines = [\"a\", \"b\"];\nfor (const l of lines) el.innerHTML += `<p>${l}</p>`;\n" });
+  assert.deepStrictEqual(r.rules, ["XSS-003"]);
+});
+
+test("outside data followed through a callback is confirmed", (t) => {
+  const r = project(t, { "a.js": "const rows = await res.json();\nrows.forEach((row) => { el.innerHTML += `<li>${row.name}</li>`; });\n" });
+  assert.deepStrictEqual(r.rules, ["XSS-001"]);
 });
 
 test("Python and server actions", (t) => {

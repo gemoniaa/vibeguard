@@ -6,9 +6,96 @@
   "type": "module",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "installer": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Piyush Nandi",
+  "build": {
+    "appId": "app.vibeguard.desktop",
+    "productName": "VibeGuard",
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "extraResources": [
+      {
+        "from": "../dashboard",
+        "to": "engine/dashboard",
+        "filter": [
+          "**/*",
+          "!**/.env",
+          "!**/.env.local",
+          "!test/**"
+        ]
+      },
+      {
+        "from": "../auditor",
+        "to": "engine/auditor",
+        "filter": [
+          "**/*",
+          "!**/.env",
+          "!**/.env.local",
+          "!test/**"
+        ]
+      },
+      {
+        "from": "../patcher",
+        "to": "engine/patcher",
+        "filter": [
+          "**/*",
+          "!**/.env",
+          "!**/.env.local",
+          "!test/**",
+          "!node_modules/**"
+        ]
+      },
+      {
+        "from": "../patcher/node_modules",
+        "to": "engine/patcher/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../demo-app",
+        "to": "engine/demo-app",
+        "filter": [
+          "**/*",
+          "!**/.env",
+          "!**/.env.local",
+          "!test/**",
+          "!node_modules/**",
+          "!.next/**"
+        ]
+      },
+      {
+        "from": "../scripts",
+        "to": "engine/scripts",
+        "filter": [
+          "**/*",
+          "!**/.env",
+          "!**/.env.local",
+          "!test/**"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "artifactName": "VibeGuard-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "VibeGuard"
+    }
   }
 }

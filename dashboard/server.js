@@ -26,7 +26,9 @@ await loadKeys(); // AI keys saved in the app
 
 const PORT = Number(process.env.DASHBOARD_PORT || 4173);
 const HOST = "127.0.0.1";
-const dataDir = path.join(repoRoot, "data");
+// the installed app keeps its results in the user's own folder, so an update does not erase them
+const dataDir = process.env.VIBEGUARD_DATA || path.join(repoRoot, "data");
+fs.mkdirSync(dataDir, { recursive: true });
 const patchesDir = path.join(dataDir, "patches");
 const historyFile = path.join(dataDir, "history.json");
 const resultFile = path.join(dataDir, "fix-result.json");
@@ -201,7 +203,7 @@ async function patchJob(o, emit) {
   if (!readJson(path.join(dataDir, "findings.json"))) throw new Error("Run an audit first");
   const dir = await resolveTarget(o, emit, { clone: false });
   if (o.mode === "repo") return fixRepoJob(o, emit);
-  const args = [path.join(patcherDir, "src/index.js"), "--target", dir];
+  const args = [path.join(patcherDir, "src/index.js"), "--target", dir, "--data", dataDir];
   if (o.ai) args.push("--ai");
   if (o.openPr) {
     if (o.mode === "demo") emit({ type: "log", line: "Note: set GITHUB_OWNER and GITHUB_REPO in .env to open a PR for the demo" });
