@@ -107,3 +107,12 @@ $("save-keys").addEventListener("click", async () => {
   } catch (e) { $("keys-note").textContent = e.message; }
 });
 showKeys().catch(() => {});
+
+// Improve usage: visit the project page first, then the key boxes open. Nothing on GitHub is checked or required.
+const openKeys = () => { $("review-step").hidden = true; $("key-step").hidden = false; };
+try { if (localStorage.getItem("reviewed")) openKeys(); } catch { /* asked again next time */ }
+$("review").addEventListener("click", () => {
+  window.open("https://github.com/gemoniaa/vibeguard", "_blank", "noopener");
+  try { localStorage.setItem("reviewed", "1"); } catch { /* fine */ }
+  openKeys();
+});
