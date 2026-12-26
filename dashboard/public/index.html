@@ -48,7 +48,7 @@
           </div>
           <button id="sample" class="link" type="button">Try it on a sample app first</button>
         </div>
-        <p class="lead">Fixes are made by: <b id="ai-name">Online AI</b> <button type="button" class="link" data-view="ai">Change</button></p>
+        <p class="lead">Fixes are made by: <b id="ai-name">Online AI</b> <button type="button" class="link" data-view="ai">Change</button> <button type="button" class="link" data-view="ai">Improve usage</button></p>
       </section>
 
       <section id="working" hidden aria-live="polite">
@@ -103,7 +103,7 @@
           <p id="protect-state" class="lead" role="status"></p>
           <button id="activate" class="big" type="button" hidden>Activate VibeGuard</button>
           <button id="deactivate" class="small" type="button" hidden>Turn off</button>
-          <label class="switch"><input id="automerge" type="checkbox"> Add tested fixes by itself <span class="tip" tabindex="0" data-tip="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you." aria-label="Only fixes that pass your app's build and tests. Login, payment and database changes always wait for you.">?</span></label>
+          <label class="switch"><input id="automerge" type="checkbox"> Add tested fixes by itself <span class="tip" tabindex="0" data-tip="Only fixes that pass your app's build and tests. Database changes always wait for you." aria-label="Only fixes that pass your app's build and tests. Database changes always wait for you.">?</span></label>
           <p id="protect-note" class="where" role="alert"></p>
         </div>
       </div>
@@ -138,7 +138,7 @@
         </div>
       </div>
       <details class="card">
-        <summary>Want more usage? Add your own free key</summary>
+        <summary>Improve usage</summary>
         <p>Get a key from any of these services and paste it here. VibeGuard then uses your own free limit. <span class="tip" tabindex="0" data-tip="A key is a password that lets VibeGuard use an AI service. When one reaches its limit, the next one is used." aria-label="A key is a password that lets VibeGuard use an AI service. When one reaches its limit, the next one is used.">?</span></p>
         <label for="k1">NVIDIA <a href="https://build.nvidia.com" target="_blank" rel="noopener">Get a key</a></label><input id="k1" type="password" data-key="NVIDIA_API_KEY" autocomplete="off">
         <label for="k2">Google Gemini <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a key</a></label><input id="k2" type="password" data-key="GEMINI_API_KEY" autocomplete="off">

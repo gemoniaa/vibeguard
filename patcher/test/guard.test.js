@@ -57,7 +57,7 @@ test("auto-protect installs the workflow with keys sealed, auto-merge off by def
   assert.ok(f.calls.some(([, p]) => p.name === "VIBEGUARD_AUTO_MERGE" && p.value === "false"));
   assert.equal(f.did("PUT /repos/{owner}/{repo}/contents").length, 1);
   assert.equal(needsPerson(["lib/util.js"]), "");
-  assert.ok(needsPerson(["app/api/login/route.js"]));
+  assert.equal(needsPerson(["app/api/login/route.js"]), "");
   assert.ok(needsPerson(["db/x.sql"]));
 });
 

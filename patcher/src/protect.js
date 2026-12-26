@@ -7,13 +7,11 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const CHECK = "VibeGuard build check";
 export const WORKFLOW = ".github/workflows/vibeguard-protect.yml";
-/** Changes to these are never merged by themselves. */
-const SENSITIVE = /auth|log-?in|session|password|pay|checkout|billing|stripe|razorpay|middleware|admin|\.sql$|prisma|migration|supabase|firestore|\.rules$|package(-lock)?\.json$|requirements\.txt$|vercel\.json$|next\.config|\.env|^\.github\//i;
-export const MAX_AUTO_FILES = 5;
+/** Database and pipeline changes are never merged by themselves: Undo cannot take back a database change. */
+const SENSITIVE = /\.sql$|prisma|migration|\.rules$|\.env|^\.github\//i;
 export function needsPerson(files) {
-  if (files.length > MAX_AUTO_FILES) return `it changes ${files.length} files`;
   const risky = files.filter((f) => SENSITIVE.test(f));
-  return risky.length ? `it touches login, payment, database or settings files (${risky.join(", ")})` : "";
+  return risky.length ? `it changes database or settings files (${risky.join(", ")})` : "";
 }
 
 const api = (octokit, repository) => {

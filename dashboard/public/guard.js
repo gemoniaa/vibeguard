@@ -32,7 +32,7 @@ export async function showGuard(name = repo) {
   $("activate").hidden = state.installed;
   $("deactivate").hidden = !state.installed;
   $("protect-state").textContent = state.installed ? "VibeGuard is active on this project." : "VibeGuard is off for this project.";
-  $("automerge").checked = state.installed && state.auto;
+  $("automerge").checked = state.installed ? state.auto : true; // on unless the person unticks it
   clearTimeout(showGuard.timer);
   if (pending?.check === "waiting") showGuard.timer = setTimeout(() => showGuard(), 15000);
 }
@@ -64,7 +64,8 @@ async function act2(button, on) {
 }
 const AUTO_WARNING = "Fixes that pass the build and tests will go into your project without asking. Tests cannot catch everything. Continue?";
 $("activate").addEventListener("click", () => {
-  if (confirm("VibeGuard will add a file to your project and save your AI keys as GitHub secrets. Continue?")) act2($("activate"), true);
+  const auto = $("automerge").checked ? " Fixes that pass your app's build and tests will be added without asking, and your live site may update. Tests cannot catch everything. Database changes still wait for you." : "";
+  if (confirm(`VibeGuard will add a file to your project and save your AI keys as GitHub secrets.${auto} Continue?`)) act2($("activate"), true);
 });
 $("deactivate").addEventListener("click", () => { if (confirm("Stop protecting this project?")) act2($("deactivate"), false); });
 $("automerge").addEventListener("change", () => {
