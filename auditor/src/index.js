@@ -39,6 +39,8 @@ const note = (text) => process.env.VG_PROGRESS && console.log(`STEP ${text}`); /
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.resolve(here, "../../.env"));
 
+import { dropFalseAlarms } from "./false-alarms.js";
+
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
   return i > -1 && process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[i + 1] : fallback;
@@ -141,6 +143,7 @@ if (url) {
 // Code-pattern findings inside minified library files are noise. Secrets are still reported.
 const minified = new Set(files.filter((f) => /\.(js|css)$/.test(f) && (/\.min\./.test(f) || fs.readFileSync(f, "utf8").split("\n", 3).some((l) => l.length > 2000))).map((f) => path.relative(target, f).split(path.sep).join("/")));
 findings = findings.filter((f) => !minified.has(f.file) || !["injection", "error-handling"].includes(f.category));
+findings = dropFalseAlarms(target, findings);
 
 findings = findings
   .sort((a, b) =>
