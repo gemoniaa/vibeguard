@@ -29,17 +29,28 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 /** Who is asking: a signed-in app user, or the user's own GitHub Actions run. */
 async function whoIs(req: Request): Promise<string | null> {
+  const jwt = req.headers.get("x-vibeguard-token");
+  if (jwt) {
+    const { data } = await db.auth.getUser(jwt);
+    if (data?.user) return `acct:${data.user.id}`;
+  }
   const oidc = req.headers.get("x-github-oidc");
   if (oidc) {
     try {
       const { payload } = await jwtVerify(oidc, jwks, { issuer: ISSUER, audience: "vibeguard" });
-      return `gh:${payload.repository_owner_id}`;
+      return await account(String(payload.repository_owner_id));
     } catch { return null; }
   }
   const token = req.headers.get("x-github-token");
   if (!token) return null;
   const r = await fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${token}`, "user-agent": "vibeguard" } });
-  return r.ok ? `gh:${(await r.json()).id}` : null;
+  return r.ok ? await account(String((await r.json()).id)) : null;
+}
+
+/** A connected GitHub counts against its VibeGuard account, so two ways in are not two limits. */
+async function account(ghId: string) {
+  const { data } = await db.from("github_links").select("user_id").eq("gh_id", ghId).order("updated_at").limit(1);
+  return data?.[0] ? `acct:${data[0].user_id}` : `gh:${ghId}`;
 }
 
 async function openai(base: string, key: string, model: string, prompt: string, maxTokens = 8192) {
@@ -47,7 +58,7 @@ async function openai(base: string, key: string, model: string, prompt: string, 
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, temperature: 0, max_tokens: maxTokens, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(30_000),
   });
   if (!r.ok) throw new Error(String(r.status));
   return String((await r.json()).choices?.[0]?.message?.content || "");
@@ -58,7 +69,7 @@ async function gemini(key: string, model: string, prompt: string) {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0 } }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(30_000),
   });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()).candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
@@ -68,6 +79,47 @@ async function gemini(key: string, model: string, prompt: string) {
 function compact(prompt: string) {
   const short = prompt.replace(/(Other project files \(read only\):)[\s\S]*(\n\nFile to fix: )/, "$1 (left out)$2");
   return short.length + SYSTEM.length <= 14_000 ? short : null;
+}
+
+/** A model that just failed is skipped for a while, so the next files do not wait for it again. */
+const resting = new Map<string, number>();
+const rest = (name: string, why: string) => resting.set(name, Date.now() + (why === "429" ? 300_000 : 120_000));
+function awake(ais: [string, () => Promise<string>][]) {
+  const ready = ais.filter(([name]) => (resting.get(name) || 0) < Date.now());
+  return ready.length ? ready : ais; // all resting: still try, never give up without asking
+}
+
+/** The real model behind each entry, shown to the person while it works. */
+function label(name: string) {
+  const m: Record<string, [string, string]> = {
+    "gemini-flash": ["Gemini Flash", env("GEMINI_MODEL_BIG") || "gemini-3.8-flash"],
+    "gemini-flash-lite": ["Gemini Flash-Lite", env("GEMINI_MODEL") || "gemini-3.5-flash-lite"],
+    "gpt-oss": ["GPT-OSS on Groq", env("GROQ_MODEL_1") || "openai/gpt-oss-120b"],
+    "qwen": ["Qwen on Groq", env("GROQ_MODEL_2") || "qwen/qwen3.8-27b"],
+    "openrouter": ["OpenRouter free", env("OPENROUTER_MODEL") || "openrouter/free"],
+  };
+  return m[name] ? `${m[name][0]} (${m[name][1]})` : name;
+}
+
+/** One JSON line per event, so the app can name each AI as it is asked. */
+function live(ais: [string, () => Promise<string>][]) {
+  const enc = new TextEncoder();
+  return new Response(new ReadableStream({
+    async start(out) {
+      const send = (o: unknown) => out.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+      let answered = false;
+      for (const [name, ask] of ais) {
+        send({ trying: label(name) });
+        try {
+          const text = (await ask()).replace(/<think>[\s\S]*?<\/think>/g, "");
+          if (text.trim()) { send({ text, ai: label(name) }); answered = true; break; }
+        } catch (e) { rest(name, (e as Error).message); console.log(`${name} failed: ${(e as Error).message}`); }
+        send({ failed: label(name) });
+      }
+      if (!answered) send({ error: "No AI could answer right now", status: 502 });
+      out.close();
+    },
+  }), { status: 200, headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
 }
 
 /** Best first, free plans only. Only the AIs whose key the owner added are used. */
@@ -89,10 +141,16 @@ function chain(prompt: string) {
 }
 
 Deno.serve(async (req: Request) => {
+  if (req.method === "GET") { // how much of today's free limit is used
+    const me = await whoIs(req);
+    if (!me) return json(401, { error: "Sign in first" });
+    const { data, error } = await db.from("usage").select("used").eq("who", me).eq("day", new Date().toISOString().slice(0, 10)).maybeSingle();
+    return error ? json(500, { error: "Server problem" }) : json(200, { used: data?.used || 0, limit: Number(env("USER_DAILY_LIMIT") || 40) });
+  }
   if (req.method !== "POST") return json(405, { error: "Use POST" });
   if (Number(req.headers.get("content-length") || 0) > MAX_PROMPT * 4) return json(413, { error: "Too large" });
   const who = await whoIs(req);
-  if (!who) return json(401, { error: "Sign in with GitHub first" });
+  if (!who) return json(401, { error: "Sign in first" });
   const { prompt } = await req.json().catch(() => ({}));
   if (typeof prompt !== "string" || !prompt.startsWith("File: ") || prompt.length > MAX_PROMPT) return json(400, { error: "Bad request" });
   const ais = chain(prompt);
@@ -100,11 +158,12 @@ Deno.serve(async (req: Request) => {
   const { data, error } = await db.rpc("take_quota", { p_who: who, p_user_limit: Number(env("USER_DAILY_LIMIT") || 40), p_total_limit: Number(env("TOTAL_DAILY_LIMIT") || 400) });
   if (error) return json(500, { error: "Server problem" });
   if (data !== "ok") return json(429, { error: data === "user" ? "You used today's free limit" : "Today's shared free limit is used up" });
-  for (const [name, ask] of ais) {
+  if (req.headers.get("x-vibeguard-live") === "1") return live(awake(ais));
+  for (const [name, ask] of awake(ais)) {
     try {
       const text = (await ask()).replace(/<think>[\s\S]*?<\/think>/g, "");
       if (text.trim()) return json(200, { text, ai: name });
-    } catch (e) { console.log(`${name} failed: ${(e as Error).message}`); }
+    } catch (e) { rest(name, (e as Error).message); console.log(`${name} failed: ${(e as Error).message}`); }
   }
   return json(502, { error: "No AI could answer right now" });
 });

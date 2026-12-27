@@ -5,13 +5,15 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { loadEnv } from "../auditor/src/util.js";
+import { loadEnv, walk } from "../auditor/src/util.js";
 import { checkGithub } from "../patcher/src/github.js";
 import { readSpecs, recommend, MODELS } from "../patcher/src/hardware.js";
 import { localStatus, pullModel } from "../patcher/src/local-ai.js";
 import * as github from "../patcher/src/github-auth.js";
 import * as protect from "../patcher/src/protect.js";
-import { KEY_NAMES, hasKey, loadKeys, saveKey } from "../patcher/src/keys.js";
+import * as account from "../patcher/src/account.js";
+import { KEY_NAMES, clearKeys, hasKey, loadKeys, saveKey } from "../patcher/src/keys.js";
+import { lastBackup, undoFolder } from "../patcher/src/folder-fix.js";
 import { addScan, readHistory, summaries, reportHtml } from "./history.js";
 import { installOllama, ollamaInstalled, removeInstaller } from "../patcher/src/ollama-setup.js";
 import { ASSISTANTS, buildPrompt, buildBatchPrompt, mark, verify } from "../patcher/src/fixmate.js";
@@ -30,7 +32,34 @@ const HOST = "127.0.0.1";
 const dataDir = process.env.VIBEGUARD_DATA || path.join(repoRoot, "data");
 fs.mkdirSync(dataDir, { recursive: true });
 const patchesDir = path.join(dataDir, "patches");
-const historyFile = path.join(dataDir, "history.json");
+// each account has its own past checks
+const historyFile = () => path.join(dataDir, account.currentId() ? `history-${account.currentId()}.json` : "history.json");
+
+let syncing = null, held = null; // held: a GitHub waiting for the person to say "move it here"
+/** Never blocks the app: without internet the computer keeps what it has. */
+function syncGithub() {
+  syncing ??= (async () => {
+    const saved = await github.loadLogin();
+    // "stay signed in" off means the key is only in memory: it is not sent anywhere
+    if (!saved?.token && process.env.GITHUB_TOKEN) return;
+    const result = await account.syncGithub({ local: saved?.token || "", session });
+    if (result?.conflict) held = { token: saved.token, name: saved.user, id: account.currentId() };
+  })().catch(() => console.log("GitHub could not be matched with your account just now.")).finally(() => (syncing = null));
+  return syncing;
+}
+
+/** A different account must never get the last one's GitHub sign-in, AI keys or results. */
+function separate(me) {
+  if (!me.signedIn || !me.id) return me;
+  const { changed, other } = account.claim(me.id);
+  if (!changed) return me;
+  session.logout();
+  if (other) {
+    clearKeys();
+    for (const f of ["findings.json", "last-project.json", "fixmate.json"]) fs.rmSync(path.join(dataDir, f), { force: true });
+  }
+  return { ...me, switched: true };
+}
 const resultFile = path.join(dataDir, "fix-result.json");
 let lastLeft = { findings: [], stack: [] }; // what the last fix could not do
 const pub = path.join(here, "public");
@@ -64,6 +93,19 @@ function secure(res) {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Cache-Control", "no-store");
 }
+/** What the browser shows after Google or GitHub. Fixed text only, nothing from the address. */
+function signInPage(ok) {
+  const [color, mark, title, text] = ok
+    ? ["#34e29b", "&#10003;", "You are signed in", "Close this tab and go back to VibeGuard."]
+    : ["#ff8f8f", "!", "Sign-in did not finish", "Go back to VibeGuard and press the sign-in button again."];
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VibeGuard</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08231c;color:#f2fbf7;font:18px/1.5 system-ui,"Segoe UI",sans-serif;text-align:center}
+main{background:#0c352c;border-radius:20px;padding:48px 40px;margin:24px;max-width:420px}
+i{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 20px;border-radius:50%;background:${color};color:#08231c;font:700 38px/1 system-ui;font-style:normal}
+h1{font-size:28px;margin:0 0 8px}p{margin:0;opacity:.85}small{display:block;margin-top:28px;color:#34e29b;font-weight:700;letter-spacing:.04em}</style>
+<main><i aria-hidden="true">${mark}</i><h1>${title}</h1><p>${text}</p><small>VibeGuard</small></main></html>`;
+}
+
 function sendJson(res, code, obj) {
   res.writeHead(code, { "content-type": "application/json" });
   res.end(JSON.stringify(obj));
@@ -78,10 +120,17 @@ function readBody(req) {
 
 // ---------- input validation ----------
 function cleanInput(raw) {
-  const o = { mode: "demo", repo: "", appDir: ".", domain: "", url: "", ai: false, openPr: false, agent: "gemini" };
+  const o = { mode: "demo", repo: "", appDir: ".", domain: "", url: "", folder: "", ai: false, openPr: false, agent: "gemini" };
   const mode = String(raw.mode || "demo");
-  if (!["demo", "repo", "passive"].includes(mode)) throw new Error("Invalid mode");
+  if (!["demo", "repo", "folder", "passive"].includes(mode)) throw new Error("Invalid mode");
   o.mode = mode;
+  if (mode === "folder") {
+    o.folder = String(raw.folder || "");
+    if (!path.isAbsolute(o.folder)) throw new Error("Choose a folder first");
+    o.folder = path.resolve(o.folder);
+    // a whole drive or the whole user folder is not a project
+    if (o.folder === path.parse(o.folder).root || o.folder === os.homedir()) throw new Error("Choose your project folder, not a whole drive or user folder");
+  }
   if (raw.repo) {
     o.repo = String(raw.repo).trim();
     if (!RE_REPO.test(o.repo)) throw new Error("Repository must look like owner/repo");
@@ -141,6 +190,13 @@ async function resolveTarget(o, emit, { clone }) {
     emit({ type: "gate", status: "ok", text: "URL-only mode: passive read-only checks (no code audit, no PRs)" });
     return null;
   }
+  if (o.mode === "folder") {
+    if (!fs.existsSync(o.folder) || !fs.statSync(o.folder).isDirectory()) throw new Error("That folder was not found");
+    // "No problems" for a folder without code would be untrue
+    if (!walk(o.folder).some((f) => /\.([cm]?[jt]sx?|html|py|php|rb|go|java|cs|sql|vue|svelte|astro)$/i.test(f))) throw new Error("No code files were found in that folder");
+    emit({ type: "gate", status: "ok", text: "Reading your folder. Nothing in it is changed." });
+    return o.folder;
+  }
   const token = process.env.GITHUB_TOKEN;
   if (!token || token.startsWith("your-")) throw new Error("Sign in with GitHub first.");
   let appDir = path.join(cloneDir, o.appDir);
@@ -177,15 +233,15 @@ async function auditJob(o, emit) {
   const dir = await resolveTarget(o, emit, { clone: true });
   const args = [auditorIndex, "--out", path.join(dataDir, "findings.json")];
   if (dir) args.push("--target", dir); else args.push("--passive-only");
-  if (o.mode === "repo") args.push("--deps"); // package check needs a lock file from a real project
+  if (o.mode === "repo" || o.mode === "folder") args.push("--deps"); // package check needs a lock file from a real project
   if (o.domain) args.push("--domain", o.domain);
   if (o.url) args.push("--url", o.url);
   const result = await run(process.execPath, args, { cwd: path.join(repoRoot, "auditor"), onLine: (line) => emit({ type: "log", line }) });
   if (result.code !== 0) throw new Error("The check could not finish. Make sure the project name is right and try again.");
-  const project = o.mode === "demo" ? "demo-app" : o.mode === "repo" ? `${o.repo}/${o.appDir}` : o.url || o.domain;
+  const project = o.mode === "demo" ? "demo-app" : o.mode === "repo" ? `${o.repo}/${o.appDir}` : o.mode === "folder" ? path.basename(o.folder) : o.url || o.domain;
   fs.writeFileSync(projectFile, JSON.stringify({ project, dir }));
   const report = readJson(path.join(dataDir, "findings.json"));
-  const scan = addScan(historyFile, project.replace(/\/\.$/, ""), report);
+  const scan = addScan(historyFile(), project.replace(/\/\.$/, ""), report);
   report.scan = { id: scan.id, gone: scan.gone, fresh: scan.fresh };
   const passive = !dir;
   for (const cat of CATEGORIES) {
@@ -195,11 +251,13 @@ async function auditJob(o, emit) {
     const list = report.findings.filter((f) => f.category === cat.id);
     emit({ type: "category", id: cat.id, status: skipped ? "skipped" : "done", count: list.length, critical: list.filter((f) => f.severity === "CRITICAL").length });
   }
+  report.canUndo = o.mode === "folder" && !!lastBackup(dataDir, o.folder);
   emit({ type: "report", report });
 }
 
 async function patchJob(o, emit) {
   if (o.mode === "passive") throw new Error("Patching needs a connected repo or Demo Mode");
+  if (o.mode === "folder") return fixFolderJob(o, emit);
   if (!readJson(path.join(dataDir, "findings.json"))) throw new Error("Run an audit first");
   const dir = await resolveTarget(o, emit, { clone: false });
   if (o.mode === "repo") return fixRepoJob(o, emit);
@@ -228,6 +286,28 @@ async function patchJob(o, emit) {
   emit({ type: "patch-report", report: patched, patches: listPatches(), exit: res.code });
 }
 
+// A folder on this computer: AI fix with a backup first.
+async function fixFolderJob(o, emit) {
+  const dir = await resolveTarget(o, emit, { clone: false });
+  const pass = await account.accessToken();
+  if (o.agent !== "ollama" && !pass && !process.env.GITHUB_TOKEN && !KEY_NAMES.some(hasKey)) {
+    throw new Error("Online AI needs a GitHub sign-in or your own free key (see AI setup). Or choose AI on your computer.");
+  }
+  let reason = "", done = null;
+  const res = await run(process.execPath, [path.join(patcherDir, "src/folder-fix.js"), "--target", dir, "--data", dataDir, "--agent", o.agent], {
+    cwd: patcherDir,
+    env: { VIBEGUARD_ACCOUNT_TOKEN: pass, ...(o.model ? { OLLAMA_MODEL: o.model } : {}) },
+    onLine: (line) => {
+      if (line.startsWith("RESULT ")) done = JSON.parse(line.slice(7));
+      else emit({ type: "log", line });
+      const stopped = line.match(/^Stopped: (.+)/);
+      if (stopped) reason = stopped[1];
+    },
+  });
+  if (res.code !== 0 || !done) throw new Error(reason || "The AI could not finish the fix. Please try again.");
+  emit({ type: "folder-result", ...done });
+}
+
 // Connected repos use the any-stack engine. Demo Mode keeps the verified patcher above.
 async function fixRepoJob(o, emit) {
   const report = path.join(dataDir, "fix-report.md");
@@ -238,7 +318,7 @@ async function fixRepoJob(o, emit) {
   let reason = "";
   const res = await run(process.execPath, args, {
     cwd: patcherDir,
-    env: o.model ? { OLLAMA_MODEL: o.model } : {},
+    env: { VIBEGUARD_ACCOUNT_TOKEN: await account.accessToken(), ...(o.model ? { OLLAMA_MODEL: o.model } : {}) },
     onLine: (line) => {
       emit({ type: "log", line });
       const stopped = line.match(/^Stopped: (.+)/);
@@ -296,6 +376,41 @@ const server = http.createServer(async (req, res) => {
   const host = (req.headers.host || "").toLowerCase();
   if (host !== `127.0.0.1:${PORT}` && host !== `localhost:${PORT}`) { res.writeHead(403); return res.end("Forbidden host"); }
   const url = new URL(req.url, `http://${host}`);
+  // VibeGuard account. The browser comes back to /account/callback after Google or GitHub.
+  if (url.pathname === "/account/callback" && req.method === "GET") {
+    let ok = true;
+    try { await account.finishLogin(url.searchParams.get("code")); } catch { ok = false; }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+    return res.end(signInPage(ok));
+  }
+  if (url.pathname.startsWith("/api/account")) {
+    try {
+      if (req.method === "GET" && url.pathname === "/api/account") {
+        const me = separate(await account.status());
+        if (me.signedIn && !me.offline) await syncGithub();
+        return sendJson(res, 200, me);
+      }
+      if (req.method === "GET" && url.pathname === "/api/account/usage") return sendJson(res, 200, await account.usage());
+      if (req.method !== "POST" || req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
+      if (req.headers.origin && req.headers.origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
+      const body = (await readBody(req)) || {};
+      if (url.pathname === "/api/account/login") return sendJson(res, 200, { url: account.loginUrl(body.provider, `http://${host}/account/callback`) });
+      if (url.pathname === "/api/account/check") return sendJson(res, 200, await account.checkUsername(body.username));
+      if (url.pathname === "/api/account/username") await account.setUsername(body.username);
+      else if (url.pathname === "/api/account/logout") account.logout();
+      else if (url.pathname === "/api/account/delete") {
+        const past = historyFile();
+        await account.deleteAccount();
+        session.logout();
+        clearKeys();
+        for (const f of [past, ...["findings.json", "last-project.json", "fixmate.json"].map((n) => path.join(dataDir, n))]) fs.rmSync(f, { force: true });
+        return sendJson(res, 200, { signedIn: false, switched: true });
+      } else return sendJson(res, 404, { error: "Not found" });
+      const me = separate(await account.status());
+      if (me.signedIn && !me.offline) await syncGithub();
+      return sendJson(res, 200, me);
+    } catch (e) { return sendJson(res, 400, { error: e.message, suggestions: e.suggestions }); }
+  }
 
   try {
     if (req.method === "GET" && url.pathname === "/api/state") {
@@ -373,12 +488,16 @@ const server = http.createServer(async (req, res) => {
       }).then((r) => r.status === 204, () => false);
       return sendJson(res, 200, { starred });
     }
-    const guard = ["/api/keys", "/api/fixes", "/api/accept", "/api/undo", "/api/protect"].includes(url.pathname);
+    const guard = ["/api/keys", "/api/protected", "/api/fixes", "/api/accept", "/api/undo", "/api/protect"].includes(url.pathname);
     if (guard) {
       try {
         const keyState = () => Object.fromEntries(KEY_NAMES.map((n) => [n, hasKey(n)]));
         const valid = (r) => { if (!/^[\w.-]+\/[\w.-]+$/.test(r || "")) throw new Error("Choose a project first."); return r; };
         if (req.method === "GET" && url.pathname === "/api/keys") return sendJson(res, 200, keyState());
+        if (req.method === "GET" && url.pathname === "/api/protected") {
+          const octokit = await protect.client(process.env.GITHUB_TOKEN);
+          return sendJson(res, 200, await protect.protectedList(octokit, await github.listRepos(process.env.GITHUB_TOKEN)));
+        }
         if (req.method === "GET" && url.pathname === "/api/fixes") {
           return sendJson(res, 200, await protect.fixStatus(await protect.client(process.env.GITHUB_TOKEN), valid(url.searchParams.get("repo"))));
         }
@@ -396,9 +515,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       } catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
-    if (req.method === "GET" && url.pathname === "/api/history") return sendJson(res, 200, { scans: summaries(readHistory(historyFile)) });
+    if (req.method === "GET" && url.pathname === "/api/history") return sendJson(res, 200, { scans: await account.syncChecks(summaries(readHistory(historyFile()))) });
     if (req.method === "GET" && url.pathname.startsWith("/api/report/")) {
-      const scan = readHistory(historyFile).find((e) => e.id === url.pathname.slice("/api/report/".length));
+      const scan = readHistory(historyFile()).find((e) => e.id === url.pathname.slice("/api/report/".length));
       if (!scan) return sendJson(res, 404, { error: "Not found" });
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-disposition": `attachment; filename="vibeguard-report-${scan.at.slice(0, 10)}.html"`, "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" });
       return res.end(reportHtml(scan));
@@ -438,7 +557,11 @@ const server = http.createServer(async (req, res) => {
       const assistant = String((await readBody(req))?.assistant || "other");
       return sendJson(res, 200, { prompt: buildBatchPrompt({ ...lastLeft, assistant }) });
     }
-    if (req.method === "GET" && url.pathname === "/api/github") return sendJson(res, 200, { ...(await session.status()), canSignIn: !!github.clientId() });
+    if (req.method === "GET" && url.pathname === "/api/github") {
+      let state = await session.status();
+      if (state.user && account.currentId() && !account.isSynced(process.env.GITHUB_TOKEN)) { await syncGithub(); state = await session.status(); }
+      return sendJson(res, 200, { ...state, canSignIn: !!github.clientId(), conflict: held && held.id === account.currentId() ? held.name : null });
+    }
     if (req.method === "POST" && url.pathname.startsWith("/api/github/") && url.pathname !== "/api/github/check") {
       if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
       const origin = req.headers.origin;
@@ -446,7 +569,22 @@ const server = http.createServer(async (req, res) => {
       try {
         if (url.pathname === "/api/github/login") return sendJson(res, 200, await session.login((await readBody(req)) || {}));
         if (url.pathname === "/api/github/check-now") { await session.check(); return sendJson(res, 200, await session.status()); }
-        if (url.pathname === "/api/github/logout") { session.logout(); return sendJson(res, 200, {}); }
+        if (url.pathname === "/api/github/move") {
+          if (!held || held.id !== account.currentId()) throw new Error("Connect GitHub again.");
+          await account.moveGithub({ ...held, session });
+          held = null;
+          return sendJson(res, 200, {});
+        }
+        if (url.pathname === "/api/github/keep") { held = null; return sendJson(res, 200, {}); }
+        if (url.pathname === "/api/github/logout") {
+          // disconnect for the account first, or it would come back on the next start
+          if (account.currentId()) {
+            try { await account.vaultDelete(); } catch { throw new Error("Could not disconnect. Check your internet and try again."); }
+            account.setSynced("");
+          }
+          session.logout();
+          return sendJson(res, 200, {});
+        }
         if (url.pathname === "/api/github/repos") return sendJson(res, 200, { repos: await github.listRepos(process.env.GITHUB_TOKEN) });
         return sendJson(res, 404, { error: "Not found" });
       } catch (e) { return sendJson(res, 400, { error: e.message }); }
@@ -460,7 +598,7 @@ const server = http.createServer(async (req, res) => {
       if (!RE_REPO.test(repo)) return sendJson(res, 400, { error: "Repository must look like owner/repo" });
       return sendJson(res, 200, await checkGithub({ token: process.env.GITHUB_TOKEN, repo }));
     }
-    if (req.method === "POST" && (url.pathname === "/api/audit" || url.pathname === "/api/patch")) {
+    if (req.method === "POST" && (url.pathname === "/api/audit" || url.pathname === "/api/patch" || url.pathname === "/api/undo-folder")) {
       if (req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
       const origin = req.headers.origin;
       if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
@@ -473,7 +611,10 @@ const server = http.createServer(async (req, res) => {
       const emit = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
       res.on("close", () => { child?.kill(); });
       try {
-        await (url.pathname === "/api/audit" ? auditJob : patchJob)(o, emit);
+        if (url.pathname === "/api/undo-folder") {
+          if (o.mode !== "folder") throw new Error("Choose a folder first");
+          emit({ type: "undone", ...undoFolder(dataDir, o.folder) });
+        } else await (url.pathname === "/api/audit" ? auditJob : patchJob)(o, emit);
         emit({ type: "end", ok: true });
       } catch (e) {
         emit({ type: "error", message: e.message });

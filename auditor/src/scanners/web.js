@@ -29,6 +29,32 @@ const inserted = (chunk) => [
   chunk.replace(/^[^=(]*[=(]/, "").replace(/`[^`]*`|"[^"]*"|'[^']*'/g, " "),
 ];
 
+const WEEK = 604800;
+const seconds = (expr) => expr.split("*").reduce((n, part) => n * Number(part.trim().replace(/_/g, "")), 1);
+
+/** Signed links that stay valid longer than a week, and server fetches of an address taken from the request. */
+function extraChecks(text, raw, file, browser) {
+  const out = [];
+  const add = (rule, severity, title, index, fix) => {
+    const line = lineOf(text, index);
+    out.push(finding({ category: rule === "SSRF-001" ? "injection" : "access-control-secrets", rule, severity, title, file, line, snippet: lineText(raw, line), fix }));
+  };
+  for (const m of text.matchAll(/(?:createSignedUrls?\(\s*[^,()]+,\s*|getSignedUrl\([^;]{0,200}?expiresIn:\s*)(\d[\d_]*(?:\s*\*\s*\d[\d_]*)*)\s*[,)}]/g)) {
+    if (seconds(m[1]) > WEEK) add("UPL-005", "MEDIUM", "A signed file link stays valid for more than a week", m.index, "Let signed links expire within minutes or hours.");
+  }
+  // a file that already limits hosts is left alone
+  if (browser || /allow(?:ed)?_?(?:list|hosts?|urls?|domains?)|\.hostname\b/i.test(text)) return out;
+  const names = [
+    ...[...text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?req(?:uest)?\.(?:query|body|params)\b/g)].map((m) => m[1]),
+    ...[...text.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+)?req(?:uest)?\.(?:query|body|params|json\(\))/g)].flatMap((m) => m[1].split(",").map((s) => s.split(":").pop().trim())),
+  ].filter((n) => /^[A-Za-z_]\w*$/.test(n));
+  for (const n of new Set(names)) {
+    const m = text.match(new RegExp(`\\b(?:fetch|axios(?:\\.\\w+)?|got)\\(\\s*${n}\\s*[,)]`));
+    if (m) add("SSRF-001", "HIGH", "Server fetches a web address chosen by the user (SSRF)", m.index, "Allow only a fixed list of hosts.");
+  }
+  return out;
+}
+
 const RULES = [
   { rule: "XSS-001", cat: "injection", severity: "HIGH", title: "Outside data is written into HTML without escaping (XSS)",
     re: /\.(?:innerHTML|outerHTML)\s*\+?=\s*`[^`]*\$\{[^`]*`|\.(?:innerHTML|outerHTML)\s*\+?=\s*[^;\n`'"]*["'][^;\n]*\+|insertAdjacentHTML\([^,]+,\s*`[^`]*\$\{[^`]*`/g,
@@ -85,6 +111,7 @@ export function scanWeb(root, files) {
     const fromOutside = outsideNames(text);
     const browser = ext === ".html" || ext === ".vue" || ext === ".svelte" || /^\s*["']use client["']/m.test(raw);
 
+    if (ext !== ".py") out.push(...extraChecks(text, raw, r, browser));
     for (const rule of RULES) {
       if (rule.browserOnly && !browser) continue;
       if (rule.serverOnly && browser) continue;

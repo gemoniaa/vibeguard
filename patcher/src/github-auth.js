@@ -144,6 +144,8 @@ export async function createSession({ fetchImpl = fetch, env = process.env } = {
       return { userCode: pending.userCode, url: pending.url };
     },
     check: poll,
+    /** Use the connection saved with the VibeGuard account. */
+    async adopt(token, name) { stop(); error = ""; env.GITHUB_TOKEN = token; user = name; await saveLogin(token, name); },
     logout() { stop(); user = null; error = ""; delete env.GITHUB_TOKEN; write({ signedOut: true }); },
   };
 }

@@ -263,6 +263,11 @@ export const EXPLAIN = {
   "risk": "No risk if you write the value yourself. It matters only if a visitor or server can change it.",
   "fix": "Check where the value comes from. VibeGuard does not change this automatically."
  },
+ "UPL-005": {
+  "what": "A private file link stays valid for more than a week.",
+  "risk": "Anyone who gets the link can open the file during that time.",
+  "fix": "Make the link expire sooner."
+ },
  "XSS-002": {
   "what": "Raw HTML is placed on the page without cleaning.",
   "risk": "Hidden scripts can run for your visitors.",

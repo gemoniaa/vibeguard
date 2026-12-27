@@ -85,7 +85,7 @@ test("an edit may not remove exports or routes; callers are listed", () => {
 test("the shared server is asked with the GitHub sign-in, and a person's own key comes first", async () => {
   restAll();
   const chain = buildChain({ GITHUB_TOKEN: "t", GEMINI_API_KEY: "k" });
-  assert.deepEqual(chain.map((p) => p.type), ["gemini", "gemini", "server", "ollama"]);
+  assert.deepEqual(chain.map((p) => p.type), ["gemini", "gemini", "server"]);
   const server = chain.find((p) => p.type === "server");
   const old = process.env.GITHUB_TOKEN;
   process.env.GITHUB_TOKEN = "t";
@@ -100,7 +100,7 @@ test("the shared server is asked with the GitHub sign-in, and a person's own key
 test("only free services are in the chain, and a small one is skipped when the prompt is too big", async () => {
   restAll();
   const chain = buildChain({ GEMINI_API_KEY: "g", GROQ_API_KEY: "q", OPENROUTER_API_KEY: "o", NVIDIA_API_KEY: "n" });
-  assert.deepEqual(chain.map((p) => p.name), ["Gemini Flash", "Gemini Flash-Lite", "GPT-OSS (Groq)", "Qwen (Groq)", "OpenRouter free", "Ollama (your PC)"]);
+  assert.deepEqual(chain.map((p) => p.name), ["Gemini Flash", "Gemini Flash-Lite", "GPT-OSS (Groq)", "Qwen (Groq)", "OpenRouter free"]);
   const asked = [];
   const answer = await chainGenerate({ chain: [chain[2], chain[4]], system: "s", build: () => "x".repeat(20000),
     fetchImpl: async (url) => { asked.push(url); return { ok: true, json: async () => ({ choices: [{ message: { content: "[]" } }] }) }; } });

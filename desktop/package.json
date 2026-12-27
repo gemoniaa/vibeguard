@@ -19,7 +19,9 @@
     "productName": "VibeGuard",
     "files": [
       "main.js",
-      "package.json"
+      "preload.cjs",
+      "package.json",
+      "assets/**"
     ],
     "directories": {
       "output": "release"
@@ -88,6 +90,7 @@
     ],
     "win": {
       "target": "nsis",
+      "icon": "assets/icon.ico",
       "signAndEditExecutable": false,
       "artifactName": "VibeGuard-Setup.${ext}"
     },

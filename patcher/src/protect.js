@@ -81,6 +81,20 @@ export async function undoFix(octokit, repository, number) {
   await call("PATCH /repos/{owner}/{repo}/git/refs/{ref}", { ref: `heads/${branch}`, sha: commit.sha });
 }
 
+/** Which of these projects have Always protect on. A project that cannot be read is not called "off". */
+export async function protectedList(octokit, repositories) {
+  const on = [];
+  let unknown = 0;
+  for (let i = 0; i < repositories.length; i += 6) {
+    await Promise.all(repositories.slice(i, i + 6).map(async (r) => {
+      try {
+        if (await api(octokit, r)("GET /repos/{owner}/{repo}/contents/{path}", { path: WORKFLOW }).catch(missing)) on.push(r);
+      } catch { unknown++; }
+    }));
+  }
+  return { on: on.sort(), unknown };
+}
+
 async function setVariable(call, name, value) {
   try { await call("PATCH /repos/{owner}/{repo}/actions/variables/{name}", { name, value }); }
   catch (e) { if (e.status !== 404) throw e; await call("POST /repos/{owner}/{repo}/actions/variables", { name, value }); }

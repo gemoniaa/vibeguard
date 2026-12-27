@@ -35,6 +35,7 @@ import { checkLiveHeaders } from "./passive/headers.js";
 
 // Progress lines for the desktop app; silent on the command line.
 const step = (percent, text) => process.env.VG_PROGRESS && console.log(`PROGRESS ${percent}|${text}`);
+const note = (text) => process.env.VG_PROGRESS && console.log(`STEP ${text}`); // the live activity list
 const here = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(path.resolve(here, "../../.env"));
 
@@ -60,30 +61,37 @@ const files = passiveOnly ? [] : walk(target);
 const notes = [];
 const stack = detectStack(files);
   step(45, "Reading your code for security problems");
-let findings = passiveOnly ? [] : [
-  ...scanSecrets(target, files),
-  ...scanRls(target, files),
-  ...scanApi(target, files),
-  ...scanPayment(target, files),
-  ...scanEdge(target, files),
-  ...scanHygiene(target, files),
-  ...scanWeb(target, files),
-  ...scanServers(target, files),
-  ...scanSaas(target, files),
-  ...scanSupplyChain(target, files),
-  ...scanErrors(target, files),
-  ...scanTrust(target, files),
-  ...scanConfig(target, files),
-  ...scanAccess(target, files),
-  ...scanLogin(target, files),
-  ...scanOps(target, files),
-  ...scanStorage(target, files),
-  ...scanAuthz(target, files),
-  ...scanSession(target, files),
-  ...scanLogs(target, files),
-  ...scanExtras(target, files),
-  ...scanTemplates(target, files),
+const SCANS = [
+  ["passwords and keys written in code", () => scanSecrets(target, files)],
+  ["database access rules", () => scanRls(target, files)],
+  ["API routes", () => scanApi(target, files)],
+  ["payments", () => scanPayment(target, files)],
+  ["security headers", () => scanEdge(target, files)],
+  ["risky files", () => scanHygiene(target, files)],
+  ["web page attacks", () => scanWeb(target, files)],
+  ["server setup", () => scanServers(target, files)],
+  ["connected services", () => scanSaas(target, files)],
+  ["build and install scripts", () => scanSupplyChain(target, files)],
+  ["error handling", () => scanErrors(target, files)],
+  ["input you should not trust", () => scanTrust(target, files)],
+  ["settings files", () => scanConfig(target, files)],
+  ["who can see what", () => scanAccess(target, files)],
+  ["sign-in", () => scanLogin(target, files)],
+  ["running the app safely", () => scanOps(target, files)],
+  ["file uploads and storage", () => scanStorage(target, files)],
+  ["permissions", () => scanAuthz(target, files)],
+  ["sessions", () => scanSession(target, files)],
+  ["logging", () => scanLogs(target, files)],
+  ["other checks", () => scanExtras(target, files)],
+  ["templates", () => scanTemplates(target, files)],
 ];
+if (!passiveOnly) note(`Read ${files.length} files. No AI is used for checking: these are fixed rules`);
+let findings = [];
+for (const [what, scan] of passiveOnly ? [] : SCANS) {
+  const found = scan();
+  note(`Checked ${what}: ${found.length ? `${found.length} found` : "nothing found"}`);
+  findings.push(...found);
+}
 let dnsRaw = null;
 
 if (!passiveOnly) {

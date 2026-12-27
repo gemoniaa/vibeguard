@@ -13,6 +13,9 @@ const FIX = {
 };
 const SAME = /^(INJ|XSS|SSRF|PATH)-/;
 
+// fetch("/fixed/address") is written by the developer, so no user chooses it
+const FIXED_ADDRESS = /\bfetch\(\s*(["'])(?:(?!\1).)*\1\s*[,)]/;
+
 export function parseSemgrep(root, json, existing = []) {
   const seen = new Set(existing.filter((f) => SAME.test(f.rule)).map((f) => `${f.file}:${f.line}`));
   const out = [];
@@ -21,9 +24,11 @@ export function parseSemgrep(root, json, existing = []) {
     const file = rel(root, path.resolve(r.path));
     const key = `${file}:${r.start.line}`;
     if (!rule || seen.has(key)) continue;
+    const snippet = lineText(read(path.resolve(r.path)), r.start.line);
+    if (rule === "SEM-003" && FIXED_ADDRESS.test(snippet) && snippet.split("fetch(").length === 2) continue;
     seen.add(key);
     out.push(finding({ category: "injection", rule, severity: "HIGH", title: r.extra.message, file,
-      line: r.start.line, snippet: lineText(read(path.resolve(r.path)), r.start.line), fix: FIX[rule] }));
+      line: r.start.line, snippet, fix: FIX[rule] }));
   }
   return out;
 }

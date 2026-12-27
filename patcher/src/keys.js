@@ -25,3 +25,8 @@ export async function saveKey(name, value, env = process.env) {
   fs.writeFileSync(file(), JSON.stringify(all), { mode: 0o600 });
   env[name] = value;
 }
+
+export function clearKeys(env = process.env) {
+  fs.rmSync(file(), { force: true });
+  for (const name of KEY_NAMES) delete env[name];
+}

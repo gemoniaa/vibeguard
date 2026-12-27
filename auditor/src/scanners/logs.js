@@ -8,6 +8,19 @@ const SECRET = /\b(?:password|passwd|token|secret|api_?key|otp|cvv|card_?number|
 // Words inside quotes are only text; values inside ${...} are real data.
 const values = (args) => args.replace(/`(?:[^`\\]|\\.)*`/g, (t) => (t.match(/\$\{[^}]*\}/g) || []).join(" ")).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
 
+// Only what is inside the log call's own brackets, not the rest of the line.
+function ownArgs(rest) {
+  let depth = 0, quote = "";
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    if (quote) { if (c === "\\") i++; else if (c === quote) quote = ""; }
+    else if (c === '"' || c === "'" || c === "`") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")" && depth-- === 0) return rest.slice(0, i);
+  }
+  return rest;
+}
+
 /** Would the owner notice an attack, and do the logs themselves leak anything? */
 export function scanLogs(root, files) {
   const out = [];
@@ -30,7 +43,7 @@ export function scanLogs(root, files) {
     };
 
     for (const m of text.matchAll(LOG_CALL))
-      if (SECRET.test(values(m[1]))) add(m.index, "LOG-002", "HIGH", "Passwords or secret data are written into the logs", "Remove them from the log message.");
+      if (SECRET.test(values(ownArgs(m[1])))) add(m.index, "LOG-002", "HIGH", "Passwords or secret data are written into the logs", "Remove them from the log message.");
 
     // Login, admin and payment actions should leave a trace.
     const important = /login|signin|admin|password|refund|delete/i;
