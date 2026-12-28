@@ -97,6 +97,7 @@ test("the scorecard always adds up to 85 and never passes what did not run", asy
   const hit = tally([{ rule: "INJ-003" }]);
   assert.deepEqual(hit.failed.map((i) => i.id), ["4.1"]);
   assert.equal(hit.total, 85);
-  assert.equal(tally([], { codeChecked: false }).passed.length, 0);
-  assert.ok(tally([], { depsChecked: false }).unchecked.some((i) => i.id === "9.1"));
+  assert.equal(tally([], { code: false }).passed.length, 0);
+  const waiting = tally([], { history: false, packages: false }).unchecked.map((i) => i.id);
+  for (const id of ["1.2", "7.5", "9.1"]) assert.ok(waiting.includes(id), id);
 });

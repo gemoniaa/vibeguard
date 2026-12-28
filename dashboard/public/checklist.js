@@ -119,11 +119,14 @@ export const YOURS = [
 ];
 
 /** The whole list sorted by what one check saw. "Passed" means the check ran and found nothing, never more than that. */
-export function tally(findings, { codeChecked = true, depsChecked = true } = {}) {
+export function tally(findings, coverage = {}) {
+  const { code = true, history = true, packages = true, design = false } = coverage;
+  // some checks need more than the code itself; 7.5 needs the owner's answers about coupons and credits
+  const extra = { "1.2": history, "7.5": design, "9.1": packages };
   const out = { passed: [], failed: [], unchecked: [], yours: YOURS, total: 0 };
   for (const item of AREAS.flatMap(([, items]) => items)) {
     const hit = item.rules && findings.some((f) => item.rules.test(f.rule));
-    const ran = item.rules && codeChecked && (depsChecked || !/^9\.[12]$/.test(item.id));
+    const ran = item.rules && code && (extra[item.id] ?? true);
     out[hit ? "failed" : ran ? "passed" : "unchecked"].push(item);
   }
   out.total = out.passed.length + out.failed.length + out.unchecked.length + out.yours.length;

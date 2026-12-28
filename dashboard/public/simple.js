@@ -185,7 +185,8 @@ const GROUPS = [["failed", "Failed"], ["passed", "Passed"], ["unchecked", "Not c
 function showScore(sum) {
   score.hidden = false;
   score.replaceChildren(el("p", { className: "total", textContent: `${sum.total} checks in total` }),
-    ...GROUPS.map(([key, label]) => el("div", { className: `tile ${key}` }, el("b", { textContent: sum[key].length }), el("span", { textContent: label }))));
+    ...GROUPS.map(([key, label]) => el("div", { className: `tile ${key}` }, el("b", { textContent: sum[key].length }), el("span", { textContent: label }))),
+    el("p", { className: "note", textContent: "Passed means no problem was found, also for things your app does not have. It is not a guarantee." }));
   $("areas").replaceChildren(...GROUPS.map(([key, label]) => el("details", { className: "smaller" },
     el("summary", { textContent: `${label} (${sum[key].length})` }),
     ...sum[key].map((i) => el("p", { textContent: i.name })))));
@@ -206,10 +207,8 @@ async function check(next) {
     const answer = verdict(report.summary, report.areas);
     $("question").hidden = false;
     headline(answer.serious, answer.title, answer.detail);
-    const sum = tally(report.findings, {
-      codeChecked: report.mode === "code" && !report.stack?.not_checked?.length,
-      depsChecked: report.areas.find((x) => x.id === "dependencies")?.status !== "NOT VERIFIED",
-    });
+    const covered = report.coverage || { code: false, history: false, packages: false };
+    const sum = tally(report.findings, covered);
     showScore(sum);
     $("fix").hidden = !n; $("fix").disabled = false;
     showWatch().catch((e) => fail(e.message));
@@ -226,9 +225,11 @@ async function check(next) {
     fixNote.textContent = can ? "Press the button. VibeGuard fixes what it can by itself."
       : found.length ? "VibeGuard cannot fix these by itself. Copy this and paste it into the AI tool you build with."
       : "Copy this so your AI tool can check what VibeGuard could not.";
+    // never say "no problem" about code that could not be read
+    if (!covered.code && !answer.serious) { $("verdict").textContent = "Not fully checked"; $("tick").setAttribute("hidden", ""); }
     // the big number is replaced by the scorecard: checks and problems are different counts
     $("count").hidden = true;
-    $("detail").textContent = found.length ? `${found.length} ${found.length === 1 ? "problem" : "problems"} found in your code, ${report.summary.CRITICAL} urgent.` : "No problem found by the code check. This is not a guarantee.";
+    $("detail").textContent = found.length ? `${found.length} ${found.length === 1 ? "problem" : "problems"} found in your code, ${report.summary.CRITICAL} urgent.` : covered.code ? "No problem found by the code check. This is not a guarantee." : "VibeGuard could not read all of this project's code.";
     show("results");
   } catch (e) { show("start"); fail(e.message); }
 }

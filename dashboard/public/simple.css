@@ -96,3 +96,4 @@ a.small { display: inline-block; text-decoration: none; }
 .tile.failed b { color: var(--red); }
 .tile.passed b { color: var(--accent); }
 @media (max-width: 640px) { .score { grid-template-columns: 1fr 1fr; } }
+.score .note { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--muted); }

@@ -22,7 +22,8 @@ import { scanAuthz } from "./scanners/authz.js";
 import { scanStorage } from "./scanners/storage.js";
 import { scanOps } from "./scanners/ops.js";
 import { scanLogin } from "./scanners/login.js";
-import { scanDesign } from "./scanners/design.js";
+import { scanDesign, loadDesign } from "./scanners/design.js";
+import { coverage } from "./coverage.js";
 import { scanLogs } from "./scanners/logs.js";
 import { scanExtras } from "./scanners/extras.js";
 import { scanTemplates } from "./scanners/templates.js";
@@ -162,6 +163,9 @@ for (const f of findings) {
   byCategory[f.category] = (byCategory[f.category] || 0) + 1;
 }
 
+let design = false;
+try { design = !passiveOnly && !!loadDesign(target); } catch { /* reported in the notes */ }
+
 const report = {
   generated_at: new Date().toISOString(),
   target: passiveOnly ? (domain || url || "passive") : path.basename(target),
@@ -171,6 +175,7 @@ const report = {
   dns: dnsRaw,
   notes,
   findings,
+  coverage: coverage(target, files, { passiveOnly, deps: flag("deps"), stack, notes, design }),
   areas: buildAreas(findings, {
     codeChecked: !passiveOnly && files.some((f) => /\.(js|jsx|ts|tsx|mjs|cjs|py|html|sql)$/.test(f)),
     web: !passiveOnly && servesWeb(target, files),
