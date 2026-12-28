@@ -76,3 +76,27 @@ test("only projects with the protect file are listed, and an unreadable one is n
   } };
   assert.deepEqual(await protectedList(octokit, ["me/on", "me/off", "me/locked"]), { on: ["me/on"], unknown: 1 });
 });
+
+test("every rule the scanner can raise belongs to a check, so a problem can never show as passed", async () => {
+  const fs = await import("node:fs");
+  const { AREAS } = await import("../../dashboard/public/checklist.js");
+  const dir = new URL("../../auditor/src/", import.meta.url);
+  const ids = new Set();
+  for (const file of fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".js"))) {
+    for (const m of fs.readFileSync(new URL(file.replaceAll("\\", "/"), dir), "utf8").matchAll(/["'`]([A-Z]+-\d{3})["'`]/g)) ids.add(m[1]);
+  }
+  const items = AREAS.flatMap(([, list]) => list).filter((i) => i.rules);
+  assert.deepEqual([...ids].filter((id) => !items.some((i) => i.rules.test(id))), []);
+});
+
+test("the scorecard always adds up to 85 and never passes what did not run", async () => {
+  const { tally } = await import("../../dashboard/public/checklist.js");
+  const clean = tally([]);
+  assert.equal(clean.total, 85);
+  assert.equal(clean.failed.length, 0);
+  const hit = tally([{ rule: "INJ-003" }]);
+  assert.deepEqual(hit.failed.map((i) => i.id), ["4.1"]);
+  assert.equal(hit.total, 85);
+  assert.equal(tally([], { codeChecked: false }).passed.length, 0);
+  assert.ok(tally([], { depsChecked: false }).unchecked.some((i) => i.id === "9.1"));
+});

@@ -88,3 +88,11 @@ a.small { display: inline-block; text-decoration: none; }
 .area > summary { cursor: pointer; padding: 10px 0; font-weight: 700; text-align: left; }
 .mine { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; text-align: left; font-weight: 400; }
 .extra.two { grid-template-columns: 1fr auto; }
+.score { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+.score .total { grid-column: 1 / -1; margin: 0; font-weight: 700; }
+.tile { background: var(--bg); border-radius: 14px; padding: 14px 8px; }
+.tile b { display: block; font-size: 40px; line-height: 1.1; }
+.tile span { font-size: 14px; color: var(--muted); }
+.tile.failed b { color: var(--red); }
+.tile.passed b { color: var(--accent); }
+@media (max-width: 640px) { .score { grid-template-columns: 1fr 1fr; } }

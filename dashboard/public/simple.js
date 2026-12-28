@@ -3,7 +3,7 @@ import { showGuard, placeGuard } from "./guard.js";
 import { EXPLAIN } from "./explain.js";
 import { PRIVACY, TERMS, UPDATED } from "./legal.js";
 import { verdict } from "./verdict.js";
-import { master, autoFixable } from "./checklist.js";
+import { master, autoFixable, tally } from "./checklist.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -21,17 +21,6 @@ const TIPS = {
   HIGH: "Fix this soon. It makes an attack much easier.",
   MEDIUM: "Makes your app safer. Fix it when you can.",
   LOW: "Not confirmed. Look at it when you have time.",
-};
-const AREA_NAMES = {
-  auth: "Signing in", authz: "Who can see what", database: "Database rules", api: "Requests to your server", secrets: "Passwords and keys",
-  session: "Staying signed in", injection: "Harmful input", browser: "Browser protection", abuse: "Too many requests", data: "Private data",
-  upload: "File uploads", dependencies: "Outside packages", server: "Server settings", logging: "Error records and backups", ai: "AI features",
-};
-const AREA_STATE = {
-  PASS: ["Looks good", "Automatic checks found nothing here. That is not a guarantee."],
-  FAIL: ["Problem found", "See the problems listed above."],
-  "NEEDS REVIEW": ["Have a look", "Something here can be improved."],
-  "NOT VERIFIED": ["Could not check", "This needs a test by a person on the running app."],
 };
 const hint = (text) => { const n = el("span", { className: "tip", tabIndex: 0, textContent: "?", ariaLabel: text }); n.dataset.tip = text; return n; };
 
@@ -189,6 +178,20 @@ $("fix").after(masterButton);
 const fixNote = el("p", { className: "muted" });
 $("fix").before(fixNote);
 
+// ---------- the scorecard: the same checks every time, sorted by result ----------
+const score = el("div", { className: "score" });
+$("verdict").after(score);
+const GROUPS = [["failed", "Failed"], ["passed", "Passed"], ["unchecked", "Not checked automatically"], ["yours", "Only you can check"]];
+function showScore(sum) {
+  score.hidden = false;
+  score.replaceChildren(el("p", { className: "total", textContent: `${sum.total} checks in total` }),
+    ...GROUPS.map(([key, label]) => el("div", { className: `tile ${key}` }, el("b", { textContent: sum[key].length }), el("span", { textContent: label }))));
+  $("areas").replaceChildren(...GROUPS.map(([key, label]) => el("details", { className: "smaller" },
+    el("summary", { textContent: `${label} (${sum[key].length})` }),
+    ...sum[key].map((i) => el("p", { textContent: i.name })))));
+  $("checked").querySelector("summary").textContent = `All ${sum.total} checks`;
+}
+
 async function check(next) {
   target = next;
   fail(""); show("working");
@@ -203,11 +206,11 @@ async function check(next) {
     const answer = verdict(report.summary, report.areas);
     $("question").hidden = false;
     headline(answer.serious, answer.title, answer.detail);
-    $("areas").replaceChildren(...report.areas.map((a) => {
-      const [label, why] = AREA_STATE[a.status];
-      return el("div", { className: `status ${a.status.split(" ")[0]}` }, el("span", { textContent: AREA_NAMES[a.id] || a.name }), el("span", {}, el("b", { textContent: label }), hint([why, a.note, a.manual].filter(Boolean).join(" "))));
-    }));
-    $("checked").hidden = !report.areas.length;
+    const sum = tally(report.findings, {
+      codeChecked: report.mode === "code" && !report.stack?.not_checked?.length,
+      depsChecked: report.areas.find((x) => x.id === "dependencies")?.status !== "NOT VERIFIED",
+    });
+    showScore(sum);
     $("fix").hidden = !n; $("fix").disabled = false;
     showWatch().catch((e) => fail(e.message));
     undoButton.hidden = !report.canUndo;
@@ -219,15 +222,19 @@ async function check(next) {
     // one button: the app's own fix first; the prompt only when there is nothing it can change
     const can = autoFixable(found).length;
     $("fix").hidden = !can;
-    masterButton.hidden = !!can || !found.length;
-    fixNote.textContent = !found.length ? "" : can ? "Press the button. VibeGuard fixes what it can by itself." : "Copy this and paste it into the AI tool you build with.";
-    // one short line; the rest is under "See details". With nothing found, the full caution stays.
-    if (found.length) $("detail").textContent = answer.detail.split(". ").filter((part) => !/areas could not/.test(part)).join(". ");
+    masterButton.hidden = !!can;
+    fixNote.textContent = can ? "Press the button. VibeGuard fixes what it can by itself."
+      : found.length ? "VibeGuard cannot fix these by itself. Copy this and paste it into the AI tool you build with."
+      : "Copy this so your AI tool can check what VibeGuard could not.";
+    // the big number is replaced by the scorecard: checks and problems are different counts
+    $("count").hidden = true;
+    $("detail").textContent = found.length ? `${found.length} ${found.length === 1 ? "problem" : "problems"} found in your code, ${report.summary.CRITICAL} urgent.` : "No problem found by the code check. This is not a guarantee.";
     show("results");
   } catch (e) { show("start"); fail(e.message); }
 }
 
 function showFixed(fixed, total) {
+  score.hidden = true; // out of date until the next check
   moreUsage.hidden = true;
   fixNote.textContent = "";
   $("question").hidden = true;
@@ -788,7 +795,8 @@ function calm() {
     $("undo").hidden = true;
   }
   // only one big button at a time
-  $("fix").style.display = masterButton.style.display = ready ? "none" : "";
+  $("fix").style.display = fixNote.style.display = ready ? "none" : "";
+  masterButton.className = ready ? "small" : "big"; // stays reachable, but only one big button
   watcher.takeRecords();
   tidying = false;
 }
