@@ -112,5 +112,6 @@ test("every prompt asks for one command and ends with running the test again", a
   for (const text of all) {
     assert.match(text, /ONE PowerShell command block/);
     assert.match(text, /Now run the test again/);
+    assert.match(text, /at most 6 short lines/);
   }
 });
