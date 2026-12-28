@@ -101,3 +101,16 @@ test("the scorecard always adds up to 85 and never passes what did not run", asy
   const waiting = tally([], { history: false, packages: false }).unchecked.map((i) => i.id);
   for (const id of ["1.2", "7.5", "9.1"]) assert.ok(waiting.includes(id), id);
 });
+
+test("every prompt asks for one command and ends with running the test again", async () => {
+  const list = await import("../../dashboard/public/checklist.js");
+  const extra = await import("../../dashboard/public/hardening.js");
+  const { buildPrompt, buildBatchPrompt } = await import("../src/fixmate.js");
+  const finding = { rule: "XSS-001", severity: "HIGH", title: "t", file: "a.js", line: 1, fix: "f" };
+  const all = [list.master([finding]), list.prompt([{ name: "n", ask: "a" }]), list.guide({ name: "n", ask: "a" }),
+    extra.prompt(extra.ITEMS[0]), buildPrompt({ finding }), buildBatchPrompt({ findings: [finding] })];
+  for (const text of all) {
+    assert.match(text, /ONE PowerShell command block/);
+    assert.match(text, /Now run the test again/);
+  }
+});

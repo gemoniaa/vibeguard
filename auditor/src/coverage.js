@@ -28,11 +28,21 @@ function packagesCovered(root, files, notes) {
   return true;
 }
 
+const DATABASE = /@supabase\/|supabase\.co\b|from\s+["']firebase|firebaseConfig/;
+const RULE_FILE = /\.sql$|(^|\/)(firestore|storage)\.rules$|database\.rules\.json$/;
+
+/** A hosted database is protected by its rules. Without them in the project, they were not checked. */
+function rulesVisible(root, files) {
+  if (files.some((f) => RULE_FILE.test(rel(root, f)))) return true;
+  return !files.some((f) => /\.(js|jsx|ts|tsx|mjs|cjs|html)$/.test(f) && DATABASE.test(read(f)));
+}
+
 export function coverage(root, files, { passiveOnly, deps, stack, notes, design }) {
   return {
     code: !passiveOnly && !stack.not_checked.length && files.some((f) => CODE.test(f)),
     history: !notes.some((n) => /Old commits NOT checked/i.test(n)),
     packages: !passiveOnly && deps && packagesCovered(root, files, notes),
     design,
+    rules: rulesVisible(root, files),
   };
 }

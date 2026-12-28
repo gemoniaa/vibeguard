@@ -1,3 +1,5 @@
+import { HOW } from "./howto.js";
+
 // Extra protection: the 11 items. "rules" are what the code check can really see for each one.
 // An item with no rules is never called a problem: it is offered as a prompt only.
 export const ITEMS = [
@@ -23,4 +25,6 @@ export function state(item, findings) {
 
 export const prompt = (item) => `${item.ask}
 First look at my code and hosting setup and tell me if this applies to my app. If it does not, say so and change nothing.
-If it does, make the smallest change, do not break existing features, never write secret keys in code, and tell me how to test it.`;
+If it does, make the smallest change, do not break existing features, never write secret keys in code, and tell me how to test it.
+
+${HOW}`;

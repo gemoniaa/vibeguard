@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { EXPLAIN } from "../../dashboard/public/explain.js";
+import { HOW } from "../../dashboard/public/howto.js";
 import { KEY_PATTERNS } from "../../auditor/src/scanners/secrets.js";
 
 export const ASSISTANTS = {
@@ -89,6 +90,7 @@ export function buildPrompt({ finding, root, assistant = "other", stack = [], pr
     `## Expected result\nThe problem "${finding.title}" is gone, and the app behaves the same for honest users.`,
     `## How to test\n${list(testSteps(root || "."))}`,
     "When done, list the files you changed and why. I will rescan the project myself to verify.",
+    HOW,
   ].filter(Boolean).join("\n\n"));
 }
 
@@ -127,5 +129,6 @@ export function buildBatchPrompt({ findings, assistant = "other", stack = [] }) 
     `Stack: ${stack.join(", ") || "not detected, ask me"}`,
     problems.join("\n\n"),
     "Rules:\n- Fix them one at a time and fix the real cause on the server side.\n- Keep every existing feature, page and design working.\n- Never write a password, key or token into code; use environment variables.\n- Do not hide a warning or switch off a security check.\n- If something must be done on a website (hosting, DNS, a provider account), give me the exact clicks.\n- At the end, list what you changed and how I can test it. I will scan again to verify.",
+    HOW,
   ].join("\n\n"));
 }

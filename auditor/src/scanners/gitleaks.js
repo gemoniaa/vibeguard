@@ -9,6 +9,27 @@ const CONFIG = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../ru
 const SKIP = /(^|\/)(node_modules|vendor|\.next|dist|build|vibeguard-tests)\/|(^|\/)\.env(\.local)?$/;
 const ALREADY = /^(SECRET|HIST|LOGIN-003)/;
 
+/** A Supabase "anon" key is made to be public: the database rules protect the data, not the key. */
+export function onlyPublicKeys(line) {
+  const tokens = String(line).match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g) || [];
+  return tokens.length > 0 && tokens.every((t) => {
+    try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()).role === "anon"; } catch { return false; }
+  });
+}
+
+/** The line Gitleaks pointed at, from the file or from the old commit. */
+function lineOfLeak(root, r, old) {
+  try {
+    const file = path.resolve(root, r.File);
+    let text;
+    if (old) {
+      if (!/^[0-9a-f]{7,64}$/i.test(r.Commit)) return "";
+      text = spawnSync("git", ["show", `${r.Commit}:./${path.relative(root, file).split(path.sep).join("/")}`], { cwd: root, encoding: "utf8", maxBuffer: 20e6 }).stdout || "";
+    } else text = fs.readFileSync(file, "utf8");
+    return text.split("\n")[r.StartLine - 1] || "";
+  } catch { return ""; }
+}
+
 /** Turns Gitleaks results into findings. The secret itself is never copied into the report. */
 export function parseGitleaks(root, results, existing = [], old = false) {
   const seen = new Set(existing.filter((f) => ALREADY.test(f.rule) || f.rule === "LEAK-001").map((f) => `${f.file}`));
@@ -16,6 +37,7 @@ export function parseGitleaks(root, results, existing = [], old = false) {
   for (const r of results || []) {
     const file = path.relative(root, path.resolve(root, r.File)).split(path.sep).join("/");
     if (SKIP.test(file) || seen.has(file)) continue;
+    if (/jwt/i.test(r.RuleID) && onlyPublicKeys(lineOfLeak(root, r, old))) continue;
     seen.add(file); // one report per file is enough to act on
     out.push(finding({ category: "access-control-secrets", rule: "LEAK-001", severity: "CRITICAL",
       title: old ? `Old commit ${String(r.Commit).slice(0, 7)} contains a secret (${r.RuleID})` : `Secret found in code (${r.RuleID})`,
