@@ -53,6 +53,31 @@ async function account(ghId: string) {
   return data?.[0] ? `acct:${data[0].user_id}` : `gh:${ghId}`;
 }
 
+const userLimit = () => Number(env("USER_DAILY_LIMIT") || 40);
+
+/** A value that cannot be turned back into the address or device it came from. */
+async function scramble(value: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env("SUPABASE_SERVICE_ROLE_KEY")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
+  return Array.from(mac.slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Everything one answer counts against, so a second account or a moved GitHub is not a second limit. */
+async function limits(req: Request, who: string) {
+  const keys: [string, number][] = [[who, userLimit()]];
+  if (who.startsWith("acct:")) {
+    const { data } = await db.from("github_links").select("gh_id").eq("user_id", who.slice(5)).maybeSingle();
+    if (data?.gh_id) keys.push([`also:gh:${data.gh_id}`, userLimit()]);
+  } else keys.push([`also:${who}`, userLimit()]);
+  if (req.headers.get("x-github-oidc")) return keys; // GitHub's own machines share addresses
+  const device = req.headers.get("x-vibeguard-device");
+  if (device) keys.push([`dev:${await scramble(device.slice(0, 80))}`, userLimit()]);
+  const ip = req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  // higher, because a college or office shares one address
+  if (ip) keys.push([`ip:${await scramble(ip)}`, userLimit() * 4]);
+  return keys;
+}
+
 async function openai(base: string, key: string, model: string, prompt: string, maxTokens = 8192) {
   const r = await fetch(`${base}/chat/completions`, {
     method: "POST",
@@ -144,8 +169,12 @@ Deno.serve(async (req: Request) => {
   if (req.method === "GET") { // how much of today's free limit is used
     const me = await whoIs(req);
     if (!me) return json(401, { error: "Sign in first" });
-    const { data, error } = await db.from("usage").select("used").eq("who", me).eq("day", new Date().toISOString().slice(0, 10)).maybeSingle();
-    return error ? json(500, { error: "Server problem" }) : json(200, { used: data?.used || 0, limit: Number(env("USER_DAILY_LIMIT") || 40) });
+    const mine = await limits(req, me);
+    const { data, error } = await db.from("usage").select("who, used").in("who", mine.map(([k]) => k)).eq("day", new Date().toISOString().slice(0, 10));
+    if (error) return json(500, { error: "Server problem" });
+    // the identity closest to its limit is the one that counts
+    const left = Math.min(...mine.map(([k, max]) => max - (data.find((r) => r.who === k)?.used || 0)));
+    return json(200, { used: Math.min(userLimit(), Math.max(0, userLimit() - left)), limit: userLimit() });
   }
   if (req.method !== "POST") return json(405, { error: "Use POST" });
   if (Number(req.headers.get("content-length") || 0) > MAX_PROMPT * 4) return json(413, { error: "Too large" });
@@ -155,7 +184,8 @@ Deno.serve(async (req: Request) => {
   if (typeof prompt !== "string" || !prompt.startsWith("File: ") || prompt.length > MAX_PROMPT) return json(400, { error: "Bad request" });
   const ais = chain(prompt);
   if (!ais.length) return json(503, { error: "The server has no AI key yet" });
-  const { data, error } = await db.rpc("take_quota", { p_who: who, p_user_limit: Number(env("USER_DAILY_LIMIT") || 40), p_total_limit: Number(env("TOTAL_DAILY_LIMIT") || 400) });
+  const mine = await limits(req, who);
+  const { data, error } = await db.rpc("take_quota_keys", { p_keys: mine.map(([k]) => k), p_limits: mine.map(([, max]) => max), p_total_limit: Number(env("TOTAL_DAILY_LIMIT") || 400) });
   if (error) return json(500, { error: "Server problem" });
   if (data !== "ok") return json(429, { error: data === "user" ? "You used today's free limit" : "Today's shared free limit is used up" });
   if (req.headers.get("x-vibeguard-live") === "1") return live(awake(ais));

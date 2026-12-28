@@ -126,3 +126,23 @@ begin
 end $$;
 revoke all on function public.trim_usage() from public, anon, authenticated;
 create trigger trim_usage after insert on public.usage for each statement execute function public.trim_usage();
+
+-- one answer is counted against every identity of the asker: account, GitHub, device, network
+create function public.take_quota_keys(p_keys text[], p_limits int[], p_total_limit int)
+returns text language plpgsql security definer set search_path = '' as $$
+declare total int; i int; mine int;
+begin
+  perform pg_advisory_xact_lock(hashtext('vibeguard_quota'));
+  select coalesce(sum(used), 0) into total from public.usage
+    where day = current_date and who not like 'dev:%' and who not like 'ip:%' and who not like 'also:%';
+  if total >= p_total_limit then return 'total'; end if;
+  for i in 1 .. array_length(p_keys, 1) loop
+    select used into mine from public.usage where day = current_date and who = p_keys[i];
+    if coalesce(mine, 0) >= p_limits[i] then return 'user'; end if;
+  end loop;
+  insert into public.usage (who, used) select distinct k, 1 from unnest(p_keys) as k
+    on conflict (day, who) do update set used = public.usage.used + 1;
+  return 'ok';
+end $$;
+revoke all on function public.take_quota_keys(text[], int[], int) from public, anon, authenticated;
+grant execute on function public.take_quota_keys(text[], int[], int) to service_role;

@@ -3,8 +3,7 @@ import { showGuard, placeGuard } from "./guard.js";
 import { EXPLAIN } from "./explain.js";
 import { PRIVACY, TERMS, UPDATED } from "./legal.js";
 import { verdict } from "./verdict.js";
-import { AREAS, YOURS, state as itemState, prompt as askAll, guide, master, autoFixable } from "./checklist.js";
-import { ITEMS, state, prompt as askFor } from "./hardening.js";
+import { master, autoFixable } from "./checklist.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -181,61 +180,14 @@ async function renderList(findings) {
   ].filter(Boolean));
 }
 
-// ---------- extra protection ----------
-const extra = el("details", { className: "item", hidden: true });
-$("checked").before(extra);
-function showExtra(findings) {
-  extra.replaceChildren(
-    el("summary", { textContent: `Extra protection (${ITEMS.length})` }),
-    el("p", { className: "where", textContent: "Copy a prompt into your AI tool. Not every app needs all of these." }),
-    ...ITEMS.map((item) => {
-      const s = state(item, findings);
-      return el("div", { className: "extra" }, el("span", { textContent: item.name }), el("span", { className: `where ${s.key}`, textContent: s.label }),
-        el("button", { className: "small", type: "button", textContent: "Copy prompt", onclick: async () => {
-          try { await navigator.clipboard.writeText(askFor(item)); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
-        } }));
-    }));
-  extra.hidden = false;
-}
-
-// ---------- the full launch checklist ----------
-const masterButton = el("button", { className: "big", type: "button", textContent: "Copy master prompt (fixes everything, step by step)", hidden: true,
-  onclick: () => copy(master(found)) });
+// ---------- what "Fix my app" cannot do goes into one prompt ----------
+const masterButton = el("button", { className: "big", type: "button", textContent: "Copy one prompt for the rest", hidden: true,
+  onclick: async () => {
+    try { await navigator.clipboard.writeText(master(found)); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
+  } });
 $("fix").after(masterButton);
 const fixNote = el("p", { className: "muted" });
 $("fix").before(fixNote);
-const full = el("details", { className: "item", hidden: true });
-$("checked").before(full);
-const copy = async (text) => {
-  try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
-};
-const small = (textContent, onclick) => el("button", { className: "small", type: "button", textContent, onclick });
-// ticks are a convenience kept in this app only, separately for each project
-const ticks = (project) => { try { return new Set(JSON.parse(localStorage.getItem(`ticks:${project}`)) || []); } catch { return new Set(); } };
-function showList(findings, project) {
-  const done = ticks(project);
-  const areas = AREAS.map(([area, items]) => {
-    const states = items.map((i) => itemState(i, findings));
-    const open = items.filter((_, k) => states[k].key !== "clear");
-    const found = states.filter((s) => s.key === "found").length;
-    return el("details", { className: "area" },
-      el("summary", { textContent: `${area} (${items.length})${found ? ` · ${found} with problems` : ""}` }),
-      open.length ? small("Copy prompt for this group", () => copy(askAll(open))) : null,
-      ...items.map((i, k) => el("div", { className: "extra" }, el("span", { textContent: i.name }), el("span", { className: `where ${states[k].key}`, textContent: states[k].label }), small("Copy prompt", () => copy(askAll([i]))))));
-  });
-  const yours = el("details", { className: "area" }, el("summary", { textContent: `Only you can check (${YOURS.length})` }),
-    ...YOURS.map((y) => el("div", { className: "extra two" }, el("label", { className: "mine" }, el("input", { type: "checkbox", checked: done.has(y.id), onchange: (e) => {
-      const set = ticks(project);
-      set[e.target.checked ? "add" : "delete"](y.id);
-      try { localStorage.setItem(`ticks:${project}`, JSON.stringify([...set])); } catch { /* the tick is then not remembered */ }
-    } }), y.name), small("Guide me", () => copy(guide(y))))));
-  const all = AREAS.flatMap(([, items]) => items);
-  const unchecked = all.filter((i) => !i.rules).length;
-  full.replaceChildren(el("summary", { textContent: `Launch checklist (${all.length + YOURS.length})` }),
-    el("p", { className: "where", textContent: `${all.length - unchecked} items have an automatic check, which can miss things. ${unchecked} are not checked, so use the prompt. ${YOURS.length} only you can answer.` }),
-    ...areas, yours);
-  full.hidden = false;
-}
 
 async function check(next) {
   target = next;
@@ -268,15 +220,13 @@ async function check(next) {
     await renderList(found);
     masterButton.hidden = false;
     const can = autoFixable(found).length;
-    fixNote.textContent = found.length ? `"Fix my app" can try ${can} of ${found.length}. ${found.length - can ? `The other ${found.length - can} need the master prompt.` : "Test your app after it."}` : "";
-    showExtra(found);
-    showList(found, report.scan.id && (target.folder || target.repo || "sample"));
+    fixNote.textContent = `"Fix my app" handles ${can} of ${found.length} found problems in one go. Settings on your hosting, accounts and legal points cannot be changed from your code, so they are in one prompt below.`;
     show("results");
   } catch (e) { show("start"); fail(e.message); }
 }
 
 function showFixed(fixed, total) {
-  masterButton.hidden = true;
+  masterButton.hidden = false; // what is left still needs it
   moreUsage.hidden = true;
   fixNote.textContent = "";
   $("question").hidden = true;

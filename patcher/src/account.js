@@ -1,6 +1,7 @@
 // VibeGuard account: sign in with Google or GitHub (in the normal browser) and pick a username.
 // The key below is Supabase's public "publishable" key, made to be shipped inside apps: the
 // database rules decide what each signed-in person may touch. It is not a secret key.
+import { deviceId } from "./device.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -178,7 +179,7 @@ export async function moveGithub({ token: github, name, session, fetchImpl }) {
 /** The pass for the shared AI, or "" when signed out or offline. */
 export const accessToken = async (fetchImpl) => (saved() ? token(fetchImpl).catch(() => "") : "");
 export async function usage(fetchImpl = fetch) {
-  return call("/functions/v1/ai", { token: PUBLIC_KEY, fetchImpl, headers: { "x-vibeguard-token": await token(fetchImpl) } });
+  return call("/functions/v1/ai", { token: PUBLIC_KEY, fetchImpl, headers: { "x-vibeguard-token": await token(fetchImpl), "x-vibeguard-device": deviceId() } });
 }
 
 /** Sends this computer's check summaries to the account and returns every device's, newest first.

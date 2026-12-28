@@ -5,13 +5,13 @@ const CONTACT = "https://github.com/gemoniaa/vibeguard/issues (public page: do n
 
 export const PRIVACY = [
   ["Who runs VibeGuard", `VibeGuard is made by Piyush Nandi. Contact: ${CONTACT}.`],
-  ["What our server keeps", "Your email address and the basic profile Google or GitHub gives at sign-in (such as name and picture). Your username. Your GitHub sign-in token, encrypted, with your GitHub username and ID. A summary of each check: project name, date and number of problems, at most 50. A count of AI answers used per day, removed after about 30 days. Our server is hosted on Supabase."],
+  ["What our server keeps", "Your email address and the basic profile Google or GitHub gives at sign-in (such as name and picture). Your username. Your GitHub sign-in token, encrypted, with your GitHub username and ID. A summary of each check: project name, date and number of problems, at most 50. A count of AI answers used per day, also counted per computer (a random ID) and per network (your IP address in scrambled form) so the free limit cannot be taken twice. These counts are removed after about 30 days. Our server is hosted on Supabase."],
   ["What stays on your computer", "Full check results, fix reports, backups, your own AI keys and your sign-in session. Removing the app may leave these files on your computer."],
   ["What is sent to AI companies", "Only when you fix, or when Always protect fixes: the file being fixed, the list of problems, and other code files from the project so the AI understands it. .env files and files where a secret was found are left out. Detection cannot find every secret, so remove secrets from your code."],
   ["Which AI companies", "Google Gemini, Groq and OpenRouter, on free plans. On the free Gemini plan Google uses what is sent to improve its products, and people at Google may read it. Some free OpenRouter models may store or train on what is sent. Groq says it does not train on it. Do not use AI fixing on code that must stay private."],
   ["Other services", "The package check sends names and versions of the packages your project uses to npm and to OSV (osv.dev). GitHub is used when you connect it."],
   ["GitHub access", "Connecting GitHub lets VibeGuard read and change your repositories, including private ones, and add workflow files. It changes code only when you ask, or for projects where you turned on Always protect. Disconnect in Settings, or remove access on GitHub under Settings, Applications."],
-  ["Delete your data", "Settings, Delete account removes your account, username, GitHub connection, check summaries and usage counts from our server. It does not remove Always protect files already added to your repositories."],
+  ["Delete your data", "Settings, Delete account removes your account, username, GitHub connection, check summaries and your account's usage counts from our server. The scrambled GitHub, computer and network counts stay for up to about 30 days. It does not remove Always protect files already added to your repositories."],
   ["What we do not do", "No advertising, no selling of data, no analytics or tracking in the app."],
 ];
 

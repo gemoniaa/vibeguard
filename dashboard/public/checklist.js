@@ -1,5 +1,7 @@
 // The pre-launch checklist: code items (with the rules that can see them) and questions only a person can answer.
 // An item without rules is never called a problem or a pass.
+import { ITEMS } from "./hardening.js";
+
 export const AREAS = [
   ["Secrets and API keys", [
     { id: "1.1", name: "No secret keys in browser or app code", rules: /^(?:SECRET-00[1234]$|AI-004)/, ask: "Make sure no secret key ships to the browser or app bundle, including public env prefixes." },
@@ -162,6 +164,7 @@ ${found.join("\n") || "- none found by the code check"}
 
 PART 2: NOT CHECKED YET
 ${rest.join("\n")}
+${ITEMS.filter((i) => !i.rules).map((i) => `- [ ] ${i.name}: ${i.ask}`).join("\n")}
 
 PART 3: DOUBLE CHECK (an automatic check can miss things)
 ${verify.join("\n")}

@@ -8,7 +8,7 @@ VibeGuard is made by Piyush Nandi. Contact: https://github.com/gemoniaa/vibeguar
 
 ## What our server keeps
 
-Your email address and the basic profile Google or GitHub gives at sign-in (such as name and picture). Your username. Your GitHub sign-in token, encrypted, with your GitHub username and ID. A summary of each check: project name, date and number of problems, at most 50. A count of AI answers used per day, removed after about 30 days. Our server is hosted on Supabase.
+Your email address and the basic profile Google or GitHub gives at sign-in (such as name and picture). Your username. Your GitHub sign-in token, encrypted, with your GitHub username and ID. A summary of each check: project name, date and number of problems, at most 50. A count of AI answers used per day, also counted per computer (a random ID) and per network (your IP address in scrambled form) so the free limit cannot be taken twice. These counts are removed after about 30 days. Our server is hosted on Supabase.
 
 ## What stays on your computer
 
@@ -32,7 +32,7 @@ Connecting GitHub lets VibeGuard read and change your repositories, including pr
 
 ## Delete your data
 
-Settings, Delete account removes your account, username, GitHub connection, check summaries and usage counts from our server. It does not remove Always protect files already added to your repositories.
+Settings, Delete account removes your account, username, GitHub connection, check summaries and your account's usage counts from our server. The scrambled GitHub, computer and network counts stay for up to about 30 days. It does not remove Always protect files already added to your repositories.
 
 ## What we do not do
 

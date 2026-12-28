@@ -1,5 +1,6 @@
 // The AI chain: tries the best model first and moves on when one hits its limit or is down.
 // Order here is a starting order; `npm run rank` shows how each does on the demo app.
+import { deviceId } from "./device.js";
 import { geminiGenerate, stripFences } from "./gemini.js";
 
 // Free plans only. Groq allows few tokens a minute, so it gets a much smaller prompt.
@@ -45,6 +46,7 @@ async function serverGenerate({ url, prompt, fetchImpl = fetch, env = process.en
     const id = await fetchImpl(`${env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=vibeguard`, { headers: { authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
     headers["x-github-oidc"] = (await id.json()).value;
   } else {
+    headers["x-vibeguard-device"] = deviceId(env);
     if (env.VIBEGUARD_ACCOUNT_TOKEN) headers["x-vibeguard-token"] = env.VIBEGUARD_ACCOUNT_TOKEN;
     if (env.GITHUB_TOKEN) headers["x-github-token"] = env.GITHUB_TOKEN;
   }
