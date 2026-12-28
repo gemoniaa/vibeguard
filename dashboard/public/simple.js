@@ -45,7 +45,7 @@ for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("cl
 
 function show(id) {
   for (const s of ["start", "working", "results"]) $(s).hidden = s !== id;
-  if (id === "results" && activity.childElementCount) { activityBox.open = false; $("results").append(activityBox); }
+  if (id === "results" && activity.childElementCount) { activityBox.open = false; details.append(activityBox); }
   if (id === "working") $("guard").hidden = true;
   else if (id === "start" && $("repo").value) showGuard($("repo").value);
   else if (id === "results") showGuard(target?.mode === "repo" ? target.repo : "");
@@ -181,7 +181,7 @@ async function renderList(findings) {
 }
 
 // ---------- what "Fix my app" cannot do goes into one prompt ----------
-const masterButton = el("button", { className: "big", type: "button", textContent: "Copy one prompt for the rest", hidden: true,
+const masterButton = el("button", { className: "big", type: "button", textContent: "Copy the prompt for my AI tool", hidden: true,
   onclick: async () => {
     try { await navigator.clipboard.writeText(master(found)); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
   } });
@@ -192,7 +192,6 @@ $("fix").before(fixNote);
 async function check(next) {
   target = next;
   fail(""); show("working");
-  $("rest").hidden = true; $("rest-box").hidden = true;
   startProgress("Checking your app", "Getting started");
   let report = null;
   try {
@@ -213,47 +212,31 @@ async function check(next) {
     showWatch().catch((e) => fail(e.message));
     undoButton.hidden = !report.canUndo;
     found = report.findings;
-    const { id, gone, fresh } = report.scan;
-    if (gone !== null) $("detail").textContent += ` Since your last check: ${gone} no longer found, ${fresh} new.`;
+    const { id } = report.scan;
     $("report").href = `/api/report/${id}`; $("report").hidden = false;
     loadHistory();
     await renderList(found);
-    masterButton.hidden = false;
+    // one button: the app's own fix first; the prompt only when there is nothing it can change
     const can = autoFixable(found).length;
-    fixNote.textContent = `"Fix my app" handles ${can} of ${found.length} found problems in one go. Settings on your hosting, accounts and legal points cannot be changed from your code, so they are in one prompt below.`;
+    $("fix").hidden = !can;
+    masterButton.hidden = !!can || !found.length;
+    fixNote.textContent = !found.length ? "" : can ? "Press the button. VibeGuard fixes what it can by itself." : "Copy this and paste it into the AI tool you build with.";
+    // one short line; the rest is under "See details". With nothing found, the full caution stays.
+    if (found.length) $("detail").textContent = answer.detail.split(". ").filter((part) => !/areas could not/.test(part)).join(". ");
     show("results");
   } catch (e) { show("start"); fail(e.message); }
 }
 
 function showFixed(fixed, total) {
-  masterButton.hidden = false; // what is left still needs it
   moreUsage.hidden = true;
   fixNote.textContent = "";
   $("question").hidden = true;
   $("tick").toggleAttribute("hidden", fixed !== total);
-  $("count").hidden = false; $("count").textContent = `${fixed}/${total}`;
-  $("verdict").textContent = "problems fixed";
+  const left = total - fixed;
+  $("count").hidden = false; $("count").textContent = fixed ? `${fixed}/${total}` : String(left);
+  $("verdict").textContent = fixed ? "problems fixed" : "problems left for your AI tool";
+  masterButton.hidden = !left;
 }
-async function fillAssistants() {
-  const { assistants } = await (await call("/api/fixmate", { action: "status" })).json();
-  $("rest-ai").replaceChildren(...assistants.map((a) => el("option", { value: a.id, textContent: a.label })));
-  $("rest-ai").value = assistant;
-}
-$("rest-ai").addEventListener("change", (e) => (assistant = e.target.value));
-function showRest(left) {
-  $("rest").hidden = !left;
-  $("rest-box").hidden = !left;
-  if (left) fillAssistants().catch((e) => fail(e.message));
-  $("rest").textContent = `Copy prompt for the other ${left}`;
-}
-$("rest").addEventListener("click", async () => {
-  try {
-    const { prompt } = await (await call("/api/left-prompt", { assistant })).json();
-    await navigator.clipboard.writeText(prompt);
-    toast("Copied. Paste it into your AI tool, then press Check again.");
-  } catch (e) { fail(e.message); }
-});
-
 // Shown only when a free limit ran out. It opens the key boxes in AI setup.
 const moreUsage = el("button", { className: "big", type: "button", textContent: "Improve usage", hidden: true, onclick: () => {
   [...document.querySelectorAll("nav button, nav a")].find((b) => b.textContent.trim() === "AI setup")?.click();
@@ -541,7 +524,6 @@ async function fix() {
       const left = result.left.length;
       showFixed(result.fixed, result.fixed + left);
       $("detail").textContent = pr ? "Check the fix below, accept it, then test your app." : "No code was changed automatically. Use the prompt below.";
-      showRest(left);
       $("list").replaceChildren(...result.left.map((f) => el("div", { className: "item" },
         el("p", { textContent: EXPLAIN[f.rule]?.what || f.title }),
         el("p", { className: "where", textContent: `${f.title} (${f.file}, line ${f.line})` }))));
@@ -551,7 +533,6 @@ async function fix() {
       $("fix").hidden = true;
       showFixed(patch.summary.before.total - left, patch.summary.before.total);
       $("detail").textContent = "Fixed in a safe copy of the sample app.";
-      showRest(left);
       // show only what is left; the sample app itself is not changed
       const still = new Set(patch.remaining);
       await renderList(found.filter((f) => still.has(`${f.rule}|${f.file}|${f.title}`)));
@@ -785,3 +766,31 @@ $("logout").addEventListener("click", async () => {
 });
 window.addEventListener("focus", () => github().catch(() => {})); // coming back from the browser
 github().catch((e) => fail(e.message));
+
+// ---------- a calm results screen: one message, one button, everything else under "See details" ----------
+const details = el("details", { className: "item" }, el("summary", { textContent: "See details" }));
+details.append($("list"), $("checked"), $("report"));
+$("results").append(details);
+
+// a fix that is waiting comes first, in plain words
+let tidying = false;
+function calm() {
+  if (tidying) return;
+  tidying = true;
+  const card = $("results").querySelector(".summary"), box = $("guard");
+  if (box.parentElement === $("view-home") || (box.parentElement === $("results") && box.previousElementSibling !== card)) card.after(box);
+  const waiting = $("guard-status").textContent.startsWith("A fix is waiting");
+  const ready = waiting && !$("accept").hidden;
+  if (ready) {
+    const database = /database/.test($("guard-status").textContent);
+    $("guard-status").textContent = `A fix is waiting. It is ready to add to your project${database ? " and it changes your database file" : ""}. Add it, then open your app and try it.`;
+    if ($("accept").textContent !== "Add the fix to my project") $("accept").textContent = "Add the fix to my project";
+    $("undo").hidden = true;
+  }
+  // only one big button at a time
+  $("fix").style.display = masterButton.style.display = ready ? "none" : "";
+  watcher.takeRecords();
+  tidying = false;
+}
+const watcher = new MutationObserver(() => calm());
+for (const node of [$("guard"), $("view-home")]) watcher.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"], characterData: true });
