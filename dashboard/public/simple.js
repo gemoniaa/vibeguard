@@ -1,3 +1,4 @@
+import { friendly } from "./friendly.js";
 import { showGuard, placeGuard } from "./guard.js";
 // The simple screen: check, fix, check again. All text is added with textContent.
 import { EXPLAIN } from "./explain.js";
@@ -40,6 +41,7 @@ function show(id) {
   else if (id === "results") showGuard(target?.mode === "repo" ? target.repo : "");
 }
 function fail(message) {
+  message = friendly(message);
   $("error").textContent = message; $("error").hidden = !message;
   if (message) $("error").scrollIntoView({ block: "nearest" });
 }
@@ -278,7 +280,7 @@ async function showProtected() {
     protectedRows.replaceChildren(
       ...(data.on.length ? data.on.map((r) => el("p", {}, el("b", { textContent: "\u2705 " }), r)) : [el("p", { textContent: "No project is protected yet." })]),
       ...(data.unknown ? [el("p", { className: "where", textContent: `${data.unknown} ${data.unknown === 1 ? "project" : "projects"} could not be checked.` })] : []));
-  } catch (e) { if (mine === listing) protectedRows.replaceChildren(el("p", { textContent: e.message })); }
+  } catch (e) { if (mine === listing) protectedRows.replaceChildren(el("p", { textContent: friendly(e.message) })); }
 }
 document.querySelector('nav button[data-view="protect"]')?.addEventListener("click", showProtected);
 // the message under the buttons changes after Activate or Turn off
@@ -356,15 +358,15 @@ function usernameForm(label, note) {
         say(answer.free ? `\u2713 ${name.toLowerCase()} is available` : answer.reason, answer.free ? "#34e29b" : "#ff8f8f");
         button.disabled = !answer.free;
         ideas.replaceChildren(...(answer.suggestions || []).map((idea) => el("button", { className: "small", type: "button", textContent: idea, onclick: () => { input.value = idea; input.dispatchEvent(new Event("input")); } })));
-      } catch (e) { if (mine === asked) say(e.message, "#ff8f8f"); }
+      } catch (e) { if (mine === asked) say(friendly(e.message), "#ff8f8f"); }
     }, 500);
   });
   async function save() {
     note.textContent = ""; ideas.replaceChildren();
     try { showAccount(await accountCall("/api/account/username", { username: input.value })); }
     catch (e) {
-      if (e.suggestions?.length) say(`${e.message} Try one of these:`, "#ff8f8f");
-      else note.textContent = e.message;
+      if (e.suggestions?.length) say(`${friendly(e.message)} Try one of these:`, "#ff8f8f");
+      else note.textContent = friendly(e.message);
       ideas.replaceChildren(...(e.suggestions || []).map((name) => el("button", { className: "small", type: "button", textContent: name, onclick: () => { input.value = name; input.dispatchEvent(new Event("input")); } })));
     }
   }
@@ -382,7 +384,7 @@ function githubCard() {
       await accountCall("/api/github/logout", {});
       if (another) window.open("https://github.com/logout", "_blank", "noopener");
       location.reload();
-    } catch (e) { note.textContent = e.message; }
+    } catch (e) { note.textContent = friendly(e.message); }
   };
   fetch("/api/github").then((r) => r.json()).then(({ user }) => {
     box.append(el("p", { textContent: user ? `Connected: ${user}` : "Not connected. Connect it on the Scan and fix once page." }),
@@ -408,7 +410,7 @@ function accountSettings(me) {
   const confirmBox = el("div", { hidden: true }, el("p", { textContent: "This cannot be undone. Your account, username, saved keys and past checks are removed. Projects with Always protect stay on until you turn them off." }), typed,
     el("p", {}, el("b", { textContent: `Type delete/${me.username}` })), el("button", { className: "small", type: "button", textContent: "Yes, delete forever", onclick: async () => {
       if (typed.value !== `delete/${me.username}`) return (note.textContent = `Nothing was deleted. Type exactly delete/${me.username} in small letters.`);
-      try { await accountCall("/api/account/delete", {}); location.reload(); } catch (e) { note.textContent = e.message; }
+      try { await accountCall("/api/account/delete", {}); location.reload(); } catch (e) { note.textContent = friendly(e.message); }
     } }));
   const remove = el("button", { className: "small", type: "button", textContent: "Delete my account permanently", onclick: () => { confirmBox.hidden = false; typed.focus(); } });
   remove.style.color = "#ff8f8f";
@@ -427,7 +429,7 @@ function showAccount(me) {
   if (me.switched) return location.reload();
   const button = (text, onclick, className = "big") => el("button", { className, type: "button", textContent: text, onclick });
   const note = el("p", { className: "where", role: "alert" });
-  const run = async (job) => { note.textContent = ""; try { await job(); } catch (e) { note.textContent = e.message; } };
+  const run = async (job) => { note.textContent = ""; try { await job(); } catch (e) { note.textContent = friendly(e.message); } };
   const signOut = () => button("Sign out of VibeGuard", () => run(async () => showAccount(await accountCall("/api/account/logout", {}))), "link");
   if (!me.signedIn) {
     const signIn = (provider) => () => run(async () => {

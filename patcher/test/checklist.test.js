@@ -115,3 +115,12 @@ test("every prompt asks for one command and ends with running the test again", a
     assert.match(text, /at most 6 short lines/);
   }
 });
+
+test("technical errors are shown in plain words, plain messages stay as they are", async () => {
+  const { friendly } = await import("../../dashboard/public/friendly.js");
+  for (const raw of ["git clone failed. Is Git installed and is the repo reachable?", "fetch failed", "getaddrinfo ENOTFOUND api.github.com",
+    "account.accessToken is not a function", "EPERM: operation not permitted, unlink 'C:\\x\\y'", "Unexpected token < in JSON at position 0"]) {
+    assert.doesNotMatch(friendly(raw), /git clone|ENOTFOUND|function|EPERM|JSON|fetch/i, raw);
+  }
+  for (const plain of ["Choose a folder first", "No code files were found in that folder"]) assert.equal(friendly(plain), plain);
+});
