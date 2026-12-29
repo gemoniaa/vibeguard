@@ -1,0 +1,28 @@
+// Runs the website on this computer the way Vercel does: same files, same headers, same usage address.
+import http from "node:http";
+import fs from "node:fs";
+
+const config = JSON.parse(fs.readFileSync(new URL("vercel.json", import.meta.url)));
+const headers = Object.fromEntries(config.headers[0].headers.map((h) => [h.key, h.value]));
+delete headers["Strict-Transport-Security"];
+const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/account.js": ["account.js", "text/javascript"], "/style.css": ["style.css", "text/css"] };
+const port = Number(process.env.PORT || 5173);
+
+http.createServer(async (req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  if (path === "/api/usage" && req.method === "GET") {
+    const pass = Object.fromEntries(["apikey", "authorization", "x-vibeguard-token"].filter((k) => req.headers[k]).map((k) => [k, req.headers[k]]));
+    try {
+      const upstream = await fetch(config.rewrites[0].destination, { headers: pass });
+      res.writeHead(upstream.status, { ...headers, "content-type": "application/json" });
+      return res.end(await upstream.text());
+    } catch {
+      res.writeHead(502, headers);
+      return res.end();
+    }
+  }
+  const file = Object.hasOwn(FILES, path) && FILES[path];
+  if (!file) { res.writeHead(404, headers); return res.end("Not found"); }
+  res.writeHead(200, { ...headers, "content-type": `${file[1]}; charset=utf-8` });
+  res.end(fs.readFileSync(new URL(file[0], import.meta.url)));
+}).listen(port, "127.0.0.1", () => console.log(`VibeGuard website: http://localhost:${port}`));

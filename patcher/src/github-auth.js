@@ -1,4 +1,5 @@
 // "Sign in with GitHub" for the desktop app (GitHub's device flow: no client secret needed).
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,6 +83,9 @@ export async function loadLogin() {
   } catch { return null; }
 }
 
+const hashOf = (token) => crypto.createHash("sha256").update(token).digest("hex");
+const deadHash = () => { try { return JSON.parse(fs.readFileSync(file(), "utf8")).dead; } catch { return undefined; } };
+
 const write = (data) => {
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), JSON.stringify(data), { mode: 0o600 });
@@ -92,7 +96,7 @@ const write = (data) => {
  * and only Sign out (or GitHub ending the sign-in) signs the person out.
  */
 export async function createSession({ fetchImpl = fetch, env = process.env } = {}) {
-  let user = null, pending = null, error = "", timer = null, stay = true;
+  let user = null, pending = null, error = "", timer = null, stay = true, ended = false;
   const saved = await loadLogin();
   // Only a sign-in made in the app counts. An old key in .env looked like "signed in" but often could not change projects.
   delete env.GITHUB_TOKEN;
@@ -128,10 +132,11 @@ export async function createSession({ fetchImpl = fetch, env = process.env } = {
       const token = env.GITHUB_TOKEN;
       if (token && !token.startsWith("your-") && !pending) {
         try { user = await whoAmI(token, fetchImpl); }
-        catch (e) { if (/has ended/.test(e.message)) { user = null; delete env.GITHUB_TOKEN; error = e.message; } }
+        // an ended sign-in is forgotten and remembered as dead: no red error, only "connect again"
+        catch (e) { if (/has ended/.test(e.message)) { user = null; delete env.GITHUB_TOKEN; ended = true; write({ signedOut: true, dead: hashOf(token) }); } }
         // no internet: stay signed in with the name we already know
       }
-      return { user: env.GITHUB_TOKEN ? user : null, error, pending: pending && { userCode: pending.userCode, url: pending.url } };
+      return { user: env.GITHUB_TOKEN ? user : null, error, ended: ended && !env.GITHUB_TOKEN, pending: pending && { userCode: pending.userCode, url: pending.url } };
     },
     async login(options = {}) {
       stay = options.stay !== false;
@@ -145,7 +150,9 @@ export async function createSession({ fetchImpl = fetch, env = process.env } = {
     },
     check: poll,
     /** Use the connection saved with the VibeGuard account. */
-    async adopt(token, name) { stop(); error = ""; env.GITHUB_TOKEN = token; user = name; await saveLogin(token, name); },
-    logout() { stop(); user = null; error = ""; delete env.GITHUB_TOKEN; write({ signedOut: true }); },
+    async adopt(token, name) {
+      if (hashOf(token) === deadHash()) { ended = true; return; } // the account still holds the ended one
+      stop(); ended = false; error = ""; env.GITHUB_TOKEN = token; user = name; await saveLogin(token, name); },
+    logout() { stop(); user = null; ended = false; error = ""; delete env.GITHUB_TOKEN; write({ signedOut: true }); },
   };
 }

@@ -124,3 +124,17 @@ test("technical errors are shown in plain words, plain messages stay as they are
   }
   for (const plain of ["Choose a folder first", "No code files were found in that folder"]) assert.equal(friendly(plain), plain);
 });
+
+test("copied error details never carry a key, and unknown errors are not blamed on the internet", async () => {
+  const { friendly, details } = await import("../../dashboard/public/friendly.js");
+  const key = ["ghp", "abcdefghijklmnop1234"].join("_");
+  assert.ok(!details(`failed with ${key}`).includes(key));
+  assert.doesNotMatch(friendly("x is not a function"), /internet/);
+});
+
+test("ordinary words are never mistaken for error codes", async () => {
+  const { friendly } = await import("../../dashboard/public/friendly.js");
+  for (const plain of ["Your GitHub sign-in has ended. Please sign in again.", "Enter a domain or URL", "You can change your username once in 14 days."]) {
+    assert.equal(friendly(plain), plain);
+  }
+});

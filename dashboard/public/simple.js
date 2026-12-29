@@ -1,4 +1,4 @@
-import { friendly } from "./friendly.js";
+import { friendly, details as rawDetails } from "./friendly.js";
 import { showGuard, placeGuard } from "./guard.js";
 // The simple screen: check, fix, check again. All text is added with textContent.
 import { EXPLAIN } from "./explain.js";
@@ -41,9 +41,12 @@ function show(id) {
   else if (id === "results") showGuard(target?.mode === "repo" ? target.repo : "");
 }
 function fail(message) {
-  message = friendly(message);
+  const raw = String(message ?? "").trim();
+  message = friendly(raw);
   $("error").textContent = message; $("error").hidden = !message;
   if (message) $("error").scrollIntoView({ block: "nearest" });
+  if (raw && raw !== message) $("error").append(" ", el("button", { className: "link", type: "button", textContent: "Copy details",
+    onclick: () => navigator.clipboard.writeText(rawDetails(raw)).then(() => toast("Copied. Send it to support.")).catch(() => {}) }));
 }
 let toastTimer;
 function toast(text) {
@@ -298,7 +301,7 @@ const gateBox = el("div", { className: "card" });
 gateBox.style.cssText = "width:min(440px,100%);text-align:center";
 gate.append(gateBox);
 document.body.append(gate);
-const greeting = el("div", { className: "card" });
+const greeting = el("div", { className: "card" }, el("p", { textContent: "Connecting to your account..." }));
 $("view-home").prepend(greeting);
 // Privacy policy and terms, readable before signing up and from Settings.
 function legal(title, sections) {
@@ -725,6 +728,7 @@ document.querySelector('[data-view="history"]')?.addEventListener("click", loadH
 // The server does the waiting and remembers the sign-in; the page only shows it.
 let login = null, watching = null, shownUser = null;
 let askingToMove = false;
+const signInLine = $("signin").querySelector("p").firstChild, signInText = signInLine.textContent;
 async function github() {
   const state = await (await fetch("/api/github")).json();
   const { user, pending, canSignIn } = state;
@@ -742,6 +746,7 @@ async function github() {
   if (pending) $("user-code").textContent = pending.userCode;
   clearTimeout(watching);
   if (pending) watching = setTimeout(() => github().catch(() => {}), 2000);
+  signInLine.textContent = state.ended ? "Connect GitHub again to see your projects. " : signInText;
   if (state.error) fail(state.error);
   if (!user) { shownUser = null; return state; }
   if (user === shownUser) return state;

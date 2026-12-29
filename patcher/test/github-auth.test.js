@@ -47,3 +47,17 @@ test("sign-in stays after a restart, until Sign out", { skip: process.platform =
   await createSession({ fetchImpl: github, env: env2 });
   assert.equal(env2.GITHUB_TOKEN, undefined);
 });
+
+test("an ended GitHub sign-in is forgotten quietly and not brought back by the account", async () => {
+  process.env.VIBEGUARD_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "gh-ended-"));
+  const gone = async () => ({ ok: false, status: 401, json: async () => ({}) });
+  const env = {};
+  const session = await createSession({ fetchImpl: gone, env });
+  await session.adopt("old-one", "me");
+  const state = await session.status();
+  assert.deepEqual([state.user, state.error, state.ended], [null, "", true]);
+  await session.adopt("old-one", "me");
+  assert.equal(env.GITHUB_TOKEN, undefined);
+  await session.adopt("new-one", "me");
+  assert.equal(env.GITHUB_TOKEN, "new-one");
+});

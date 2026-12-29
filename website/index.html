@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VibeGuard | Find and fix security holes in your app</title>
+  <meta name="description" content="VibeGuard checks apps built with AI tools for security problems, fixes what it can and writes the prompt for the rest.">
+  <meta property="og:title" content="VibeGuard">
+  <meta property="og:description" content="You vibe-code it, VibeGuard guards it.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 5v8c0 8-6 13-12 15C10 28 4 23 4 15V7z' fill='%2334e39b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><a class="brand" href="/">VibeGuard</a><button id="logout" class="link" type="button" hidden>Log out</button></header>
+  <main>
+    <p id="error" role="alert" hidden></p>
+
+    <section id="out" hidden>
+      <h1>You vibe-code it, VibeGuard guards it.</h1>
+      <p class="lead">VibeGuard checks your app for security problems, fixes what it can and writes the prompt for the rest.</p>
+      <button class="big" type="button" data-provider="google">Continue with Google</button>
+      <button class="big second" type="button" data-provider="github">Continue with GitHub</button>
+      <p class="small">For people 18 or older. Not offered in the EEA, the UK or Switzerland. By continuing you accept the
+        <a href="https://github.com/gemoniaa/vibeguard/blob/main/TERMS.md" target="_blank" rel="noopener">Terms</a> and the
+        <a href="https://github.com/gemoniaa/vibeguard/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      <p><a data-download hidden>Download for Windows</a><span data-soon class="small">The Windows app download is coming soon.</span></p>
+    </section>
+
+    <section id="name" hidden>
+      <h1>Choose your username</h1>
+      <p class="lead">It is the same on the website and in the app.</p>
+      <form data-username>
+        <input name="username" aria-label="Username" placeholder="your_name" minlength="3" maxlength="20" required autocomplete="off">
+        <button class="big" type="submit">Continue</button>
+      </form>
+    </section>
+
+    <section id="home" hidden>
+      <h1 id="hello"></h1>
+      <div class="card">
+        <h2>Check your app</h2>
+        <p>Checking and fixing run in the Windows app for now. Checking on this website is coming next.</p>
+        <a class="big" data-download hidden>Download for Windows</a>
+        <p data-soon class="small">The Windows app download is coming soon.</p>
+      </div>
+      <div class="card"><h2>Past checks</h2><ul id="checks"><li>Loading...</li></ul></div>
+      <div class="card"><h2>Free AI limit</h2><p id="usage">Loading...</p></div>
+      <div class="card">
+        <h2>Username</h2>
+        <p id="name-wait"></p>
+        <form id="name-change" data-username>
+          <input name="username" aria-label="New username" placeholder="new_name" minlength="3" maxlength="20" required autocomplete="off">
+          <button class="second small-button" type="submit">Save new username</button>
+        </form>
+      </div>
+    </section>
+    <noscript>Please turn on JavaScript to use VibeGuard.</noscript>
+  </main>
+  <footer>Made by Piyush Nandi</footer>
+</body>
+</html>
