@@ -21,12 +21,25 @@ document.getElementById("stay")?.closest("label").setAttribute("hidden", "");
 const PUBLIC = { "content-type": "application/json", "x-vibeguard": "1" };
 const SOON = "This is coming to the website next. For now, use the VibeGuard desktop app.";
 
+const CODE_ONLY = "vg-code-connect";
+let pending = null, signInError = "", conflict = null;
+
 // coming back from Google or GitHub
 const ready = (async () => {
   const query = new URLSearchParams(location.search);
   if (!query.has("code") && !query.has("error")) return;
   history.replaceState(null, "", "/"); // the one-time code does not stay in the address bar
-  if (query.has("code")) await account.finishLogin(query.get("code"));
+  // one click is not possible for this person: the next try shows a code instead
+  if (/identity|linking/.test(query.get("error_code") || "")) {
+    localStorage.setItem(CODE_ONLY, "1");
+    signInError = "Press Connect GitHub again.";
+  }
+  if (!query.has("code")) return;
+  const { github: token } = await account.finishLogin(query.get("code"));
+  if (!token) return;
+  const answer = await gh("save", { token });
+  if (answer.conflict) conflict = { name: answer.conflict, token: answer.token };
+  localStorage.removeItem(CODE_ONLY);
 })().catch(() => {}); // the sign-in screen simply stays
 
 async function me() {
@@ -40,7 +53,6 @@ async function me() {
 }
 
 // ---------- GitHub ----------
-let pending = null, signInError = "", conflict = null;
 async function server(path, body) {
   const res = await realFetch(path, { method: "POST", headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -170,6 +182,10 @@ const ROUTES = {
   "GET /api/github": githubState,
   "POST /api/github/login": async () => {
     signInError = "";
+    if (!localStorage.getItem(CODE_ONLY)) {
+      try { location.assign(await account.connectUrl(`${location.origin}/`)); return {}; }
+      catch { localStorage.setItem(CODE_ONLY, "1"); }
+    }
     if (!pending || Date.now() > pending.until) {
       const s = await gh("start");
       pending = { ...s, at: Date.now(), until: Date.now() + 15 * 60000 };

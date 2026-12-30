@@ -12,7 +12,7 @@ const URL_ = () => process.env.VIBEGUARD_AUTH_URL || "https://uxuexnydwrahorlwij
 const PUBLIC_KEY = "sb_publishable_WFvmQAbE8f9ZTAnSiBSkkg__6KBvRmW";
 export const PROVIDERS = ["google", "github"];
 const file = () => path.join(process.env.VIBEGUARD_HOME || path.join(os.homedir(), ".vibeguard"), "account.json");
-let verifier = "", access = { token: "", until: 0 };
+let verifier = "", flow = {}, access = { token: "", until: 0 };
 
 async function call(route, { method = "GET", token, body, headers = {}, fetchImpl = fetch } = {}) {
   const res = await fetchImpl(`${URL_()}${route}`, {
@@ -30,8 +30,25 @@ async function call(route, { method = "GET", token, body, headers = {}, fetchImp
 export function loginUrl(provider, back) {
   if (!PROVIDERS.includes(provider)) throw new Error("Choose Google or GitHub");
   verifier = crypto.randomBytes(48).toString("base64url");
-  const q = new URLSearchParams({ provider, redirect_to: back, code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "s256" });
-  return `${URL_()}/auth/v1/authorize?${q}`;
+  flow = { github: provider === "github" };
+  return `${URL_()}/auth/v1/authorize?${ask(provider, back)}`;
+}
+
+// signing in with GitHub also connects it, so there is nothing more to do
+const ask = (provider, back) => new URLSearchParams({ provider, redirect_to: back, code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "s256", ...(provider === "github" ? { scopes: "repo workflow" } : {}) });
+
+/** One click on GitHub connects it to the signed-in account. */
+export async function connectUrl(back, fetchImpl) {
+  const t = await token(fetchImpl);
+  const me = await call("/auth/v1/user", { token: t, fetchImpl });
+  verifier = crypto.randomBytes(48).toString("base64url");
+  flow = { github: true, connect: true };
+  if (me.identities?.some((i) => i.provider === "github")) return `${URL_()}/auth/v1/authorize?${ask("github", back)}`;
+  const q = ask("github", back);
+  q.set("skip_http_redirect", "true");
+  const { url } = await call(`/auth/v1/user/identities/authorize?${q}`, { token: t, fetchImpl });
+  if (!url?.startsWith("https://")) throw new Error("One-click connect is not available.");
+  return url;
 }
 
 async function keep(session) {
@@ -44,7 +61,9 @@ export async function finishLogin(code, fetchImpl) {
   if (!verifier || !code) throw new Error("Start the sign-in from VibeGuard again.");
   const session = await call("/auth/v1/token?grant_type=pkce", { method: "POST", body: { auth_code: code, code_verifier: verifier }, fetchImpl });
   verifier = "";
-  await keep(session);
+  // connecting GitHub never switches which VibeGuard account is signed in
+  if (!flow.connect || !saved() || saved().id === session.user.id) await keep(session);
+  return { github: (flow.github && session.provider_token) || "" };
 }
 
 const saved = () => { try { return JSON.parse(fs.readFileSync(file(), "utf8")); } catch { return null; } };

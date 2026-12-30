@@ -35,6 +35,7 @@ const patchesDir = path.join(dataDir, "patches");
 // each account has its own past checks
 const historyFile = () => path.join(dataDir, account.currentId() ? `history-${account.currentId()}.json` : "history.json");
 
+let fromLogin = "", codeOnly = false; // a GitHub that just came back from a one-click sign-in
 let syncing = null, held = null; // held: a GitHub waiting for the person to say "move it here"
 /** Never blocks the app: without internet the computer keeps what it has. */
 function syncGithub() {
@@ -49,6 +50,16 @@ function syncGithub() {
 }
 
 /** A different account must never get the last one's GitHub sign-in, AI keys or results. */
+/** After a one-click connect: use that GitHub here, then let the usual sync save it to the account. */
+async function useGithubFromLogin() {
+  if (!fromLogin) return;
+  const token = fromLogin;
+  fromLogin = "";
+  const me = separate(await account.status());
+  if (!me.signedIn) return;
+  await session.adopt(token, await github.whoAmI(token).catch(() => "your account"));
+  await syncGithub();
+}
 function separate(me) {
   if (!me.signedIn || !me.id) return me;
   const { changed, other } = account.claim(me.id);
@@ -379,7 +390,9 @@ const server = http.createServer(async (req, res) => {
   // VibeGuard account. The browser comes back to /account/callback after Google or GitHub.
   if (url.pathname === "/account/callback" && req.method === "GET") {
     let ok = true;
-    try { await account.finishLogin(url.searchParams.get("code")); } catch { ok = false; }
+    try { fromLogin = (await account.finishLogin(url.searchParams.get("code"))).github; } catch { ok = false; }
+    // one click is not possible for this person: the next try shows a code instead
+    if (/identity|linking/.test(url.searchParams.get("error_code") || "")) codeOnly = true;
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
     return res.end(signInPage(ok));
   }
@@ -387,6 +400,7 @@ const server = http.createServer(async (req, res) => {
     try {
       if (req.method === "GET" && url.pathname === "/api/account") {
         const me = separate(await account.status());
+        await useGithubFromLogin();
         if (me.signedIn && !me.offline) await syncGithub();
         return sendJson(res, 200, me);
       }
@@ -558,6 +572,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { prompt: buildBatchPrompt({ ...lastLeft, assistant }) });
     }
     if (req.method === "GET" && url.pathname === "/api/github") {
+      await useGithubFromLogin();
       let state = await session.status();
       if (state.user && account.currentId() && !account.isSynced(process.env.GITHUB_TOKEN)) { await syncGithub(); state = await session.status(); }
       return sendJson(res, 200, { ...state, canSignIn: !!github.clientId(), conflict: held && held.id === account.currentId() ? held.name : null });
@@ -567,7 +582,14 @@ const server = http.createServer(async (req, res) => {
       const origin = req.headers.origin;
       if (origin && origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });
       try {
-        if (url.pathname === "/api/github/login") return sendJson(res, 200, await session.login((await readBody(req)) || {}));
+        if (url.pathname === "/api/github/login") {
+          const options = (await readBody(req)) || {};
+          if (account.currentId() && !codeOnly) {
+            try { return sendJson(res, 200, { open: await account.connectUrl(`http://${host}/account/callback`) }); }
+            catch { codeOnly = true; }
+          }
+          return sendJson(res, 200, await session.login(options));
+        }
         if (url.pathname === "/api/github/check-now") { await session.check(); return sendJson(res, 200, await session.status()); }
         if (url.pathname === "/api/github/move") {
           if (!held || held.id !== account.currentId()) throw new Error("Connect GitHub again.");

@@ -114,3 +114,17 @@ test("past checks stay local when signed out", async () => {
   const local = [{ id: "a", total: 1 }];
   assert.deepEqual(await account.syncChecks(local, () => { throw new Error("no network"); }), local);
 });
+
+test("signing in with GitHub also connects it, and connecting never switches the account", async () => {
+  const url = new URL(account.loginUrl("github", "http://127.0.0.1:1/account/callback"));
+  assert.equal(url.searchParams.get("scopes"), "repo workflow");
+  const session = (id) => async () => reply({ access_token: "A", refresh_token: "R", expires_in: 3600, provider_token: "gho_x", user: { id, email: "a@b.c" } });
+  assert.deepEqual(await account.finishLogin("c", session("u1")), { github: "gho_x" });
+  const linked = await account.connectUrl("http://x/cb", async (u) => reply(u.includes("identities/authorize") ? { url: "https://github.com/login/oauth/authorize?x" } : { identities: [{ provider: "google" }] }));
+  assert.equal(linked, "https://github.com/login/oauth/authorize?x");
+  await account.finishLogin("c", session("someone-else"));
+  assert.equal(account.currentId(), "u1");
+  account.loginUrl("google", "x");
+  assert.deepEqual(await account.finishLogin("c", session("u1")), { github: "" });
+  account.logout();
+});

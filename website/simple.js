@@ -760,7 +760,16 @@ async function github() {
 }
 $("login").addEventListener("click", async () => {
   fail("");
-  try { await call("/api/github/login", { stay: $("stay").checked }); await github(); } catch (e) { fail(e.message); }
+  try {
+    const { open } = await (await call("/api/github/login", { stay: $("stay").checked })).json();
+    if (!open) return await github();
+    window.open(open, "_blank", "noopener");
+    toast("Press Authorize on the GitHub page.");
+    for (let i = 0; i < 90 && !shownUser; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await github().catch(() => {});
+    }
+  } catch (e) { fail(e.message); }
 });
 $("check-login").addEventListener("click", async () => {
   fail("");

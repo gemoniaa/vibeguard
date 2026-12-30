@@ -46,6 +46,8 @@ const ACTIONS = {
     if (d.error === "slow_down") return { pending: true, slower: true };
     throw new Problem(d.error === "access_denied" ? "Sign-in was cancelled on GitHub." : "The sign-in code expired. Please try again.");
   },
+  // the pass GitHub gave at a one-click sign-in
+  save: (jwt, { token }) => save(jwt, String(token), false),
   // only after the person says yes; they just signed in to this GitHub themselves
   move: (jwt, { token }) => save(jwt, String(token), true),
   async disconnect(jwt) { await vault(jwt, "DELETE"); return {}; },

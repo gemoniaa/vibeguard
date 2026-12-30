@@ -32,7 +32,7 @@ The package check sends names and versions of the packages your project uses to 
 
 ## GitHub access
 
-Connecting GitHub lets VibeGuard read and change your repositories, including private ones, and add workflow files. It changes code only when you ask, or for projects where you turned on Always protect. Disconnect in Settings, or remove access on GitHub under Settings, Applications.
+Signing in with GitHub also connects it. Connecting GitHub lets VibeGuard read and change your repositories, including private ones, and add workflow files. It changes code only when you ask, or for projects where you turned on Always protect. Disconnect in Settings, or remove access on GitHub under Settings, Applications.
 
 ## Delete your data
 
