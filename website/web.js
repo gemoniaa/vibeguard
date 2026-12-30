@@ -98,10 +98,14 @@ function keep(name, list) {
   try { localStorage.setItem(kept(name), JSON.stringify(list)); } catch { /* storage full: only the list on this computer is shorter */ }
 }
 const forget = () => { for (const name of ["history", "marks"]) localStorage.removeItem(kept(name)); };
+// what "Copy fix prompt" needs, kept for a reload of this tab
+const CHECK_KEY = "vg-last-check";
 let lastCheck = null;
+try { lastCheck = JSON.parse(sessionStorage.getItem(CHECK_KEY)); } catch { /* nothing kept */ }
 
 async function saveCheck(report, extra) {
   lastCheck = extra;
+  try { sessionStorage.setItem(CHECK_KEY, JSON.stringify({ assistants: extra.assistants, marks: extra.marks, prompts: extra.prompts })); } catch { /* storage full */ }
   const { entry, html } = extra;
   keep("history", [{ ...entry, html }, ...load("history")].slice(0, 10));
   await account.addCheck({ id: entry.id, at: entry.at, project: entry.project.slice(0, 200), total: entry.summary.total, urgent: entry.summary.CRITICAL, gone: entry.gone, fresh: entry.fresh }).catch(() => {});

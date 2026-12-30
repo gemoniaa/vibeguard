@@ -156,14 +156,19 @@ ${HOW}`;
 
 /** One prompt for everything. The AI works in small batches and keeps its place in a file, so a usage limit loses nothing.
  *  Only titles, files and line numbers go in: never code snippets, which could hold a secret. */
-export function master(findings) {
-  const all = AREAS.flatMap(([, items]) => items);
+export function master(findings, { left = findings, coverage, tool = "", fixed = 0 } = {}) {
   const line = (i) => `- [ ] ${i.id} ${i.name}: ${i.ask}`;
-  const found = findings.map((f, k) => `- [ ] P${k + 1} ${f.title} (${f.file}, line ${f.line})`);
-  const rest = all.filter((i) => state(i, findings).key === "unchecked").map(line);
-  const verify = all.filter((i) => state(i, findings).key !== "unchecked").map(line);
+  const sum = tally(findings, coverage);
+  const found = left.map((f, k) => `- [ ] P${k + 1} ${f.title} (${f.file}, line ${f.line})`);
+  const rest = sum.unchecked.map(line);
+  const verify = [...sum.failed, ...sum.passed].map(line);
   const yours = YOURS.map((i) => `- [ ] ${i.id} ${i.name}`);
+  const count = found.length + rest.length + yours.length;
   return `You are helping me secure my app before launch. I am not a developer, so use simple words.
+${tool ? `(Prompt prepared for ${tool}.)\n` : ""}
+THE COUNT
+VibeGuard ${fixed ? `already fixed ${fixed} ${fixed === 1 ? "problem" : "problems"}` : "has not changed anything yet"}. ${count} items are left for us (PART 1, 2 and 4).
+Start by telling me that in one line. After the last batch, tell me: how many you fixed or found fine, and how many I still have to do myself. Then guide me through mine one small step at a time.
 
 HOW TO WORK
 1. First save the whole list below into VIBEGUARD_TODO.md and add that file to .gitignore. If the file already exists, continue from it and do not start again.
@@ -184,10 +189,10 @@ ${found.join("\n") || "- none found by the code check"}
 
 PART 2: NOT CHECKED YET
 ${rest.join("\n")}
-${ITEMS.filter((i) => !i.rules).map((i) => `- [ ] ${i.name}: ${i.ask}`).join("\n")}
 
-PART 3: DOUBLE CHECK (an automatic check can miss things)
+PART 3: DOUBLE CHECK (an automatic check can miss things, so these are extra and not in the count)
 ${verify.join("\n")}
+${ITEMS.filter((i) => !i.rules).map((i) => `- [ ] ${i.name}: ${i.ask}`).join("\n")}
 
 PART 4: ONLY I CAN DO THESE (guide me one small step at a time, never do them silently)
 ${yours.join("\n")}`;

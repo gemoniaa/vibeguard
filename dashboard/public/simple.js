@@ -175,31 +175,115 @@ async function renderList(findings) {
 }
 
 // ---------- what "Fix my app" cannot do goes into one prompt ----------
-const masterButton = el("button", { className: "big", type: "button", textContent: "Copy the prompt for my AI tool", hidden: true,
+let shown = null; // the check on screen: { report, left, fixed, done }
+const toolSelect = el("select", { ariaLabel: "Your AI tool", onchange: (e) => (assistant = e.target.value) });
+const toolPick = el("div", { hidden: true }, el("p", { textContent: "Which AI tool do you use?" }), toolSelect);
+const masterButton = el("button", { className: "big", type: "button", textContent: "Copy one prompt for the rest", hidden: true,
   onclick: async () => {
-    try { await navigator.clipboard.writeText(master(found)); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
+    const text = master(found, { left: shown.left, coverage: shown.report.coverage, fixed: shown.fixed, tool: toolSelect.selectedOptions[0]?.textContent });
+    try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
   } });
-$("fix").after(masterButton);
+$("fix").after(toolPick, masterButton);
 const fixNote = el("p", { className: "muted" });
 $("fix").before(fixNote);
 
-// ---------- the scorecard: the same checks every time, sorted by result ----------
+// ---------- the scorecard: two groups, nothing else ----------
 const score = el("div", { className: "score" });
 $("verdict").after(score);
-const GROUPS = [["failed", "Failed"], ["passed", "Passed"], ["unchecked", "Not checked automatically"], ["yours", "Only you can check"]];
-function showScore(sum) {
+function showScore(groups) {
   score.hidden = false;
-  score.replaceChildren(el("p", { className: "total", textContent: `${sum.total} checks in total` }),
-    ...GROUPS.map(([key, label]) => el("div", { className: `tile ${key}` }, el("b", { textContent: sum[key].length }), el("span", { textContent: label }))),
-    el("p", { className: "note", textContent: "Passed means no problem was found, also for things your app does not have. It is not a guarantee." }));
-  $("areas").replaceChildren(...GROUPS.map(([key, label]) => el("details", { className: "smaller" },
-    el("summary", { textContent: `${label} (${sum[key].length})` }),
-    ...sum[key].map((i) => el("p", { textContent: i.name })))));
-  $("checked").querySelector("summary").textContent = `All ${sum.total} checks`;
+  score.replaceChildren(...groups.map(([key, label, items]) => el("div", { className: `tile ${key}` }, el("b", { textContent: items.length }), el("span", { textContent: label }))));
+  $("areas").replaceChildren(...groups.map(([, label, items]) => el("details", { className: "smaller" },
+    el("summary", { textContent: `${label} (${items.length})` }),
+    ...items.map((name) => el("p", { textContent: name })))));
+  $("checked").querySelector("summary").textContent = "Full list";
+  $("checked").hidden = false;
+}
+/** Everything VibeGuard cannot change by itself: left-over problems, unchecked items and the person's own jobs. */
+function needsYou(left) {
+  const sum = tally(found, shown.report.coverage || { code: false, history: false, packages: false });
+  return [...left.map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`), ...sum.unchecked.map((i) => i.name), ...sum.yours.map((i) => i.name)];
+}
+
+// the result stays on screen after a reload, for the same account, until another check is started
+const KEPT = "vg-screen";
+const forgetScreen = () => { try { sessionStorage.removeItem(KEPT); } catch { /* nothing kept */ } };
+async function keepScreen() {
+  const mine = shown;
+  try {
+    const { username } = await (await fetch("/api/account")).json();
+    if (mine === shown && username) sessionStorage.setItem(KEPT, JSON.stringify({ owner: username, target, report: mine.report, done: mine.done }));
+  } catch { /* storage full or not available: only the reload is affected */ }
+}
+async function restore() {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(KEPT)); } catch { /* nothing kept */ }
+  if (!saved) return;
+  const { username } = await (await fetch("/api/account")).json();
+  if (username !== saved.owner) return forgetScreen();
+  target = saved.target;
+  await render(saved.report);
+  if (saved.done) await showDone(saved.done);
+  show("results");
+}
+
+async function render(report) {
+  const n = report.summary.total;
+  const answer = verdict(report.summary, report.areas);
+  $("question").hidden = false;
+  headline(answer.serious, answer.title, answer.detail);
+  const covered = report.coverage || { code: false, history: false, packages: false };
+  showWatch().catch((e) => fail(e.message));
+  undoButton.hidden = !report.canUndo;
+  found = report.findings;
+  const can = autoFixable(found);
+  const left = found.filter((f) => !can.includes(f));
+  shown = { report, left, fixed: 0, done: null };
+  const { id } = report.scan;
+  $("report").href = `/api/report/${id}`; $("report").hidden = false;
+  loadHistory();
+  await renderList(found);
+  const { assistants } = await (await call("/api/fixmate", { action: "status" })).json();
+  toolSelect.replaceChildren(...assistants.map((a) => el("option", { value: a.id, textContent: a.label })));
+  toolSelect.value = assistant;
+  const rest = needsYou(left);
+  showScore([["passed", "VibeGuard can fix", can.map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
+  $("fix").hidden = !can.length; $("fix").disabled = false;
+  toolPick.hidden = masterButton.hidden = !rest.length;
+  fixNote.textContent = can.length ? "Press Fix. Then copy one prompt for everything else."
+    : n ? "VibeGuard cannot fix these by itself. Copy the prompt and paste it into the AI tool you build with."
+    : "Copy the prompt so your AI tool can check what VibeGuard could not.";
+  // never say "no problem" about code that could not be read
+  if (!covered.code && !answer.serious) { $("verdict").textContent = "Not fully checked"; $("tick").setAttribute("hidden", ""); }
+  // the big number is replaced by the scorecard: checks and problems are different counts
+  $("count").hidden = true;
+  $("detail").textContent = found.length ? `${found.length} ${found.length === 1 ? "problem" : "problems"} found in your code, ${report.summary.CRITICAL} urgent.` : covered.code ? "No problem found by the code check. This is not a guarantee." : "VibeGuard could not read all of this project's code.";
+  calm();
+}
+
+/** After "Fix my app": what was fixed, and what is still left for the person and their AI. */
+async function showDone(done) {
+  const { fixed, left, detail } = done;
+  shown.left = left; shown.fixed = fixed; shown.done = done;
+  moreUsage.hidden = true;
+  $("question").hidden = true;
+  $("tick").toggleAttribute("hidden", true);
+  $("count").hidden = true;
+  $("verdict").textContent = fixed ? `VibeGuard fixed ${fixed} ${fixed === 1 ? "problem" : "problems"}` : "Nothing was changed automatically";
+  $("detail").textContent = detail;
+  const rest = needsYou(left);
+  showScore([["passed", "Fixed by VibeGuard", found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
+  score.querySelector("b").textContent = fixed;
+  $("fix").hidden = true;
+  fixNote.textContent = "Now copy one prompt for everything else.";
+  toolPick.hidden = masterButton.hidden = !rest.length;
+  await renderList(left);
+  calm();
 }
 
 async function check(next) {
   target = next;
+  forgetScreen();
   fail(""); show("working");
   startProgress("Checking your app", "Getting started");
   let report = null;
@@ -207,49 +291,13 @@ async function check(next) {
     await job("/api/audit", { ...target, appDir: "." }, (ev) => {
       if (ev.type === "report") report = ev.report;
     });
-    const n = report.summary.total;
     await finishProgress();
-    const answer = verdict(report.summary, report.areas);
-    $("question").hidden = false;
-    headline(answer.serious, answer.title, answer.detail);
-    const covered = report.coverage || { code: false, history: false, packages: false };
-    const sum = tally(report.findings, covered);
-    showScore(sum);
-    $("fix").hidden = !n; $("fix").disabled = false;
-    showWatch().catch((e) => fail(e.message));
-    undoButton.hidden = !report.canUndo;
-    found = report.findings;
-    const { id } = report.scan;
-    $("report").href = `/api/report/${id}`; $("report").hidden = false;
-    loadHistory();
-    await renderList(found);
-    // one button: the app's own fix first; the prompt only when there is nothing it can change
-    const can = autoFixable(found).length;
-    $("fix").hidden = !can;
-    masterButton.hidden = !!can;
-    fixNote.textContent = can ? "Press the button. VibeGuard fixes what it can by itself."
-      : found.length ? "VibeGuard cannot fix these by itself. Copy this and paste it into the AI tool you build with."
-      : "Copy this so your AI tool can check what VibeGuard could not.";
-    // never say "no problem" about code that could not be read
-    if (!covered.code && !answer.serious) { $("verdict").textContent = "Not fully checked"; $("tick").setAttribute("hidden", ""); }
-    // the big number is replaced by the scorecard: checks and problems are different counts
-    $("count").hidden = true;
-    $("detail").textContent = found.length ? `${found.length} ${found.length === 1 ? "problem" : "problems"} found in your code, ${report.summary.CRITICAL} urgent.` : covered.code ? "No problem found by the code check. This is not a guarantee." : "VibeGuard could not read all of this project's code.";
+    await render(report);
     show("results");
+    keepScreen();
   } catch (e) { show("start"); fail(e.message); }
 }
 
-function showFixed(fixed, total) {
-  score.hidden = true; // out of date until the next check
-  moreUsage.hidden = true;
-  fixNote.textContent = "";
-  $("question").hidden = true;
-  $("tick").toggleAttribute("hidden", fixed !== total);
-  const left = total - fixed;
-  $("count").hidden = false; $("count").textContent = fixed ? `${fixed}/${total}` : String(left);
-  $("verdict").textContent = fixed ? "problems fixed" : "problems left for your AI tool";
-  masterButton.hidden = !left;
-}
 // Shown only when a free limit ran out. It opens the key boxes in AI setup.
 const moreUsage = el("button", { className: "big", type: "button", textContent: "Improve usage", hidden: true, onclick: () => {
   [...document.querySelectorAll("nav button, nav a")].find((b) => b.textContent.trim() === "AI setup")?.click();
@@ -533,23 +581,16 @@ async function fix() {
     if (repo ? result : passed !== false && patch) await finishProgress();
     if (repo) {
       if (!result) throw new Error("The fix did not finish. Please try again.");
-      $("fix").hidden = true;
-      const left = result.left.length;
-      showFixed(result.fixed, result.fixed + left);
-      $("detail").textContent = pr ? "Check the fix below, accept it, then test your app." : "No code was changed automatically. Use the prompt below.";
-      $("list").replaceChildren(...result.left.map((f) => el("div", { className: "item" },
-        el("p", { textContent: EXPLAIN[f.rule]?.what || f.title }),
-        el("p", { className: "where", textContent: `${f.title} (${f.file}, line ${f.line})` }))));
+      await showDone({ fixed: result.fixed, left: result.left,
+        detail: pr ? "Add the fix below to your project, then test your app." : "No code was changed. Use the prompt below." });
     } else {
       if (!patch || passed === false) throw new Error("The fix did not pass its safety tests, so it was not accepted.");
-      const left = patch.summary.after.total;
-      $("fix").hidden = true;
-      showFixed(patch.summary.before.total - left, patch.summary.before.total);
-      $("detail").textContent = "Fixed in a safe copy of the sample app.";
-      // show only what is left; the sample app itself is not changed
-      const still = new Set(patch.remaining);
-      await renderList(found.filter((f) => still.has(`${f.rule}|${f.file}|${f.title}`)));
+      // two problems can read the same: take only as many as are still there
+      const still = [...patch.remaining];
+      const left = found.filter((f) => { const i = still.indexOf(`${f.rule}|${f.file}|${f.title}`); if (i < 0) return false; still.splice(i, 1); return true; });
+      await showDone({ fixed: found.length - left.length, detail: "Fixed in a safe copy of the sample app.", left });
     }
+    keepScreen();
     show("results");
   } catch (e) { show("results"); fail(e.message); }
 }
@@ -707,7 +748,7 @@ $("agent").addEventListener("change", () => {
   $("ai-name").textContent = $("agent").value === "ollama" ? "AI on your computer (Ollama)" : "Online AI";
   localSetup();
 });
-$("home").addEventListener("click", () => { fail(""); show("start"); });
+$("home").addEventListener("click", () => { forgetScreen(); fail(""); show("start"); });
 $("local-refresh").addEventListener("click", localSetup);
 $("local-download").addEventListener("click", download);
 
@@ -811,11 +852,16 @@ function calm() {
     if ($("accept").textContent !== "Add the fix to my project") $("accept").textContent = "Add the fix to my project";
     $("undo").hidden = true;
   }
-  // only one big button at a time
-  $("fix").style.display = fixNote.style.display = ready ? "none" : "";
-  masterButton.className = ready ? "small" : "big"; // stays reachable, but only one big button
+  // the button stays visible; while a fix is waiting it says why it cannot be pressed
+  const fixable = !$("fix").hidden;
+  if (fixable && $("fix").disabled !== ready) $("fix").disabled = ready;
+  const wait = "A fix is already waiting below. Add it first, then press Check again.";
+  if (ready && fixNote.textContent !== wait) fixNote.textContent = wait;
+  else if (!ready && fixNote.textContent === wait) fixNote.textContent = "Press Fix. Then copy one prompt for everything else.";
+  masterButton.className = fixable && !ready ? "small" : "big"; // only one big button at a time
   watcher.takeRecords();
   tidying = false;
 }
 const watcher = new MutationObserver(() => calm());
 for (const node of [$("guard"), $("view-home")]) watcher.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"], characterData: true });
+restore().catch(() => forgetScreen());
