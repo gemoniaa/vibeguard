@@ -4,6 +4,10 @@ import fs from "node:fs";
 import { SCREENS } from "./sync.mjs";
 import check from "./api/check.js";
 import github from "./api/github.js";
+import fix from "./api/fix.js";
+import protect from "./api/protect.js";
+
+const API = { "/api/check": check, "/api/github": github, "/api/fix": fix, "/api/protect": protect };
 
 const config = JSON.parse(fs.readFileSync(new URL("vercel.json", import.meta.url)));
 const headers = Object.fromEntries(config.headers[0].headers.map((h) => [h.key, h.value]));
@@ -15,9 +19,9 @@ const port = Number(process.env.PORT || 5173);
 
 http.createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
-  if (path === "/api/check" || path === "/api/github") {
+  if (Object.hasOwn(API, path)) {
     for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
-    return (path === "/api/check" ? check : github)(req, res);
+    return API[path](req, res);
   }
   if (path === "/api/usage" && req.method === "GET") {
     const pass = Object.fromEntries(["apikey", "authorization", "x-vibeguard-token"].filter((k) => req.headers[k]).map((k) => [k, req.headers[k]]));

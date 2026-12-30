@@ -22,7 +22,7 @@ const PUBLIC = { "content-type": "application/json", "x-vibeguard": "1" };
 const SOON = "This is coming to the website next. For now, use the VibeGuard desktop app.";
 
 const CODE_ONLY = "vg-code-connect";
-let pending = null, signInError = "", conflict = null;
+let pending = null, signInError = "", conflict = null, leftPrompts = {};
 
 // coming back from Google or GitHub
 const ready = (async () => {
@@ -139,6 +139,32 @@ async function audit({ mode, repo }) {
   return new Response(watch(res.body), { status: res.status, headers: res.headers });
 }
 
+/** One random id per browser, so several accounts in it share one free limit. */
+function device() {
+  let id = localStorage.getItem("vg-device");
+  if (!id) localStorage.setItem("vg-device", id = crypto.randomUUID());
+  return id;
+}
+
+async function patch({ mode, repo }) {
+  leftPrompts = {};
+  const res = await realFetch("/api/fix", {
+    method: "POST", headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` },
+    body: JSON.stringify({ mode, repo, device: device() }),
+  });
+  if (!res.ok) return res;
+  // the prompts for what is left stay here, for the "copy prompt" button
+  const [screen, mine] = res.body.tee();
+  (async () => {
+    for (const block of (await new Response(mine).text()).split("\n\n")) {
+      if (/^data: \{"type":"(fix-result|patch-report)"/.test(block)) leftPrompts = JSON.parse(block.slice(6)).prompts || {};
+    }
+  })().catch(() => {});
+  return new Response(screen, { status: res.status, headers: res.headers });
+}
+
+const guard = (action, more) => server("/api/protect", { action, ...more });
+
 async function history_() {
   if (!account.signedIn()) return { scans: [] };
   const here = load("history");
@@ -205,6 +231,16 @@ const ROUTES = {
   "GET /api/keys": () => ({}),
   "GET /api/starred": () => ({ starred: false }),
   "POST /api/fixmate": fixPrompt,
+  "POST /api/left-prompt": ({ assistant }) => {
+    const prompt = leftPrompts[assistant] || leftPrompts.other;
+    if (!prompt) throw new Error("There is nothing left to fix.");
+    return { prompt };
+  },
+  "GET /api/protected": () => guard("list"),
+  "GET /api/fixes": (body, url) => guard("fixes", { repo: url.searchParams.get("repo") }),
+  "POST /api/accept": (body) => guard("accept", body),
+  "POST /api/undo": (body) => guard("undo", body),
+  "POST /api/protect": (body) => guard("protect", body),
 };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -214,11 +250,12 @@ window.fetch = async (input, init = {}) => {
   // /api/usage is a real address on this website
   if (!url || url.pathname === "/api/usage") return realFetch(input, init);
   await ready;
-  if (url.pathname === "/api/audit") {
-    try { return await audit(JSON.parse(init.body)); } catch (e) { return json({ error: e.message }, 400); }
+  const stream = { "/api/audit": audit, "/api/patch": patch }[url.pathname];
+  if (stream) {
+    try { return await stream(JSON.parse(init.body)); } catch (e) { return json({ error: e.message }, 400); }
   }
   const route = ROUTES[`${init.method || "GET"} ${url.pathname}`];
   if (!route) return json({ error: SOON }, 501);
-  try { return json(await route(init.body ? JSON.parse(init.body) : {})); }
+  try { return json(await route(init.body ? JSON.parse(init.body) : {}, url)); }
   catch (e) { return json({ error: e.message, suggestions: e.suggestions }, 400); }
 };

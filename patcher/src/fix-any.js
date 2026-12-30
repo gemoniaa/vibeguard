@@ -178,6 +178,13 @@ const step = (percent, text) => process.env.VG_PROGRESS && console.log(`PROGRESS
 const note = (text) => process.env.VG_PROGRESS && console.log(`STEP ${text}`); // the live activity list
 
 export async function fixProject({ target, out, config, fetchImpl, log = () => {}, deps = false }) {
+  // the website has a few minutes only: stop in time, so that what is fixed still arrives
+  const deadline = Number(process.env.VG_DEADLINE) || 0;
+  const late = () => deadline && Date.now() >= deadline;
+  if (deadline) {
+    const send = fetchImpl || fetch;
+    fetchImpl = (url, init = {}) => send(url, { ...init, signal: AbortSignal.any([AbortSignal.timeout(Math.max(1, deadline - Date.now())), ...(init.signal ? [init.signal] : [])]) });
+  }
   const src = path.resolve(target);
   const dest = path.resolve(out);
   if (!fs.statSync(src).isDirectory()) throw new Error("target must be a folder");
@@ -213,6 +220,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
   let limit = false; // a free limit ran out: the screen offers "Improve usage"
   let done = 0, busy = false; // after one full wait, later files do not wait again
   for (const [file, problems] of byFile) {
+    if (late()) { notes.push(`${byFile.size - done} file(s) were not reached in time. Accept this fix, then press Fix again for the rest.`); break; }
     step(20 + Math.floor((done++ / byFile.size) * 65), `The AI is fixing file ${done} of ${byFile.size}: ${path.basename(file)}`);
     const full = path.join(dest, file);
     if (!fs.existsSync(full)) continue;
@@ -232,7 +240,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
       for (const f of group) note(`Line ${f.line}: ${f.title}`);
       const original = fs.readFileSync(full, "utf8"); // includes the parts already fixed
       let feedback = "";
-      for (let turn = 1; turn <= TRIES; turn++) {
+      for (let turn = 1; turn <= TRIES && !late(); turn++) {
         log(`Fixing ${file} (try ${turn})`);
         try {
           const list = group.map((f) => `- line ${f.line}: ${f.title}. ${f.fix}`).join("\n");
@@ -246,7 +254,7 @@ export async function fixProject({ target, out, config, fetchImpl, log = () => {
           if (config.chain) {
             const at = 20 + Math.floor(((done - 1) / byFile.size) * 65);
             const asking = (name) => process.env.VG_PROGRESS && console.log(`AI_NOW ${name}`); // shown under the progress bar
-            const answer = await chainGenerate({ chain: config.chain, system: SYSTEM, build, fetchImpl, asking, rounds: busy ? 1 : 3, log: (m) => { log(m); step(at, m); } });
+            const answer = await chainGenerate({ chain: config.chain, system: SYSTEM, build, fetchImpl, asking, rounds: busy || deadline ? 1 : 3, log: (m) => { log(m); step(at, m); } });
             reply = answer.reply;
             step(at, `${answer.name} fixed ${path.basename(file)}. Checking it`);
           } else reply = await (local ? ollamaGenerate : geminiGenerate)({ ...config, system: SYSTEM, fetchImpl, prompt: build() });

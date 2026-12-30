@@ -6,6 +6,8 @@ import { createAccount } from "../../website/account.js";
 import { SCREENS, screen, engine } from "../../website/sync.mjs";
 import checkApi from "../../website/api/check.js";
 import githubApi from "../../website/api/github.js";
+import fixApi from "../../website/api/fix.js";
+import protectApi from "../../website/api/protect.js";
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const reply = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
@@ -52,7 +54,7 @@ test("website check engine is the same as the desktop app's (run: node website/s
 });
 
 test("website server does nothing without a signed-in person and our own page", async () => {
-  for (const api of [checkApi, githubApi]) {
+  for (const api of [checkApi, githubApi, fixApi, protectApi]) {
     for (const [method, headers, status] of [["GET", {}, 405], ["POST", {}, 405], ["POST", { "x-vibeguard": "1" }, 401]]) {
       let body = "";
       const res = { setHeader() {}, end(b) { body = b; }, writeHead() { assert.fail("started a check"); } };

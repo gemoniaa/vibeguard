@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Problem } from "./server.js";
 import { addScan, reportHtml } from "../engine/dashboard/history.js";
-import { ASSISTANTS, buildPrompt, mark, verify } from "../engine/patcher/src/fixmate.js";
+import { ASSISTANTS, buildBatchPrompt, buildPrompt, mark, verify } from "../engine/patcher/src/fixmate.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const auditor = path.join(root, "engine/auditor/src/index.js");
@@ -103,6 +103,69 @@ export async function check({ repo, token, last, marks = [], onLine }) {
       })),
     };
     return { report, extra };
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+const script = (name) => path.join(root, "engine", name);
+const prompts = (left, stack) => Object.fromEntries(Object.keys(ASSISTANTS).map((assistant) => [assistant, left.length ? buildBatchPrompt({ findings: left, stack, assistant }) : ""]));
+
+/** "Fix my app" on a project: the desktop app's own fixer. It opens a pull request; nothing of theirs is run. */
+export async function fix({ repo, token, jwt, device, emit }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
+  try {
+    const env = toolbox(work);
+    emit({ type: "log", line: "STEP Downloading your project" });
+    const dir = path.join(work, "repo");
+    await download(repo, token, dir, env);
+    const data = path.join(work, "data"), home = path.join(work, "home");
+    fs.mkdirSync(home);
+    fs.writeFileSync(path.join(home, "device-id"), device); // accounts in one browser share one limit
+    let reason = "";
+    const code = await run(process.execPath, [script("patcher/src/secure.js"), "--dir", dir, "--app", ".", "--repo", repo, "--pr"], {
+      cwd: work, timeout: 270000,
+      env: { ...env, VG_PROGRESS: "1", VG_DEADLINE: String(Date.now() + 190000), VIBEGUARD_DATA: data, VIBEGUARD_HOME: home, VIBEGUARD_ACCOUNT_TOKEN: jwt, GITHUB_TOKEN: token },
+      onLine: (line) => {
+        if (/^(PROGRESS|STEP|AI_NOW) /.test(line)) emit({ type: "log", line });
+        reason = line.match(/^Stopped: (.+)/)?.[1] || reason;
+        const pr = line.match(/^Pull request: (https:\/\/github\.com\/\S+)/);
+        if (pr) emit({ type: "pr", url: pr[1] });
+      },
+    });
+    if (code !== 0) throw new Problem(reason || "The AI could not finish the fix. Please try again.", 502);
+    const done = JSON.parse(fs.readFileSync(path.join(data, "fix-result.json"), "utf8"));
+    emit({ type: "fix-report", text: fs.readFileSync(path.join(data, "fix-report.md"), "utf8") });
+    emit({ type: "fix-result", fixed: done.fixed, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })), prompts: prompts(done.left, done.stack) });
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** "Fix my app" on the sample app: the tested fixes, with the safety tests run before and after. */
+export async function fixSample({ emit }) {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
+  try {
+    const env = toolbox(work);
+    const data = path.join(work, "data"), target = path.join(work, "demo-app");
+    fs.cpSync(script("demo-app"), target, { recursive: true });
+    emit({ type: "log", line: "STEP Fixing a safe copy of the sample app" });
+    await run(process.execPath, [auditor, "--out", path.join(data, "findings.json"), "--target", target], { env, cwd: work, timeout: 100000 });
+    await run(process.execPath, [script("patcher/src/index.js"), "--target", target, "--data", data], {
+      env, cwd: work, timeout: 200000,
+      onLine: (line) => {
+        let m = line.match(/^\s+((?:SEC|SMOKE): .+?)\s{2,}(PASS|FAIL|-)\s+(PASS|FAIL|-)\s*$/);
+        if (m) emit({ type: "test", name: m[1], before: m[2], after: m[3] });
+        m = line.match(/GATE: (PASSED|BLOCKED)/);
+        if (m) emit({ type: "gate-result", passed: m[1] === "PASSED" });
+      },
+    });
+    const report = path.join(data, "patch-report.json");
+    if (!fs.existsSync(report)) throw new Problem("The fix did not finish. Please try again.", 500);
+    const patched = JSON.parse(fs.readFileSync(report, "utf8"));
+    const still = new Set(patched.remaining);
+    const left = JSON.parse(fs.readFileSync(path.join(data, "findings.json"), "utf8")).findings.filter((f) => still.has(`${f.rule}|${f.file}|${f.title}`));
+    emit({ type: "patch-report", report: patched, patches: [], prompts: prompts(left, []) });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

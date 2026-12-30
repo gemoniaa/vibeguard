@@ -1,0 +1,130 @@
+name: VibeGuard Auto-Guard
+
+# Any tech stack. Every push: audit; on serious problems, AI fix and open a PR. Never merges.
+on:
+  push:
+    branches-ignore: ["vibeguard/**"]   # our own branches never re-trigger it
+  pull_request:
+
+concurrency:
+  group: vibeguard-autosecure-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    outputs:
+      serious: ${{ steps.scan.outputs.serious }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app, persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          pip install semgrep
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
+      - id: scan
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: |
+          node tool/auditor/src/index.js --target "app/$APP_DIR" --out "$RUNNER_TEMP/findings.json"
+          node -e 'const s=require(process.env.RUNNER_TEMP+"/findings.json").summary; const n=s.CRITICAL+s.HIGH; const fs=require("fs"); fs.appendFileSync(process.env.GITHUB_OUTPUT,"serious="+n+"\n"); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`## VibeGuard\n${s.total} findings (CRITICAL ${s.CRITICAL}, HIGH ${s.HIGH}, MEDIUM ${s.MEDIUM})\n`)'
+
+  patch:
+    needs: audit
+    # pull requests (including forks) are audit-only: no write access, no secrets
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && needs.audit.outputs.serious != '0'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      branch: ${{ steps.fix.outputs.branch }}
+    steps:
+      - name: Skip if a VibeGuard PR is already open
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("vibeguard/"))] | length')
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" != "0" ]; then echo "A VibeGuard PR is already open. Merge or close it first." >> "$GITHUB_STEP_SUMMARY"; fi
+      - if: steps.open.outputs.count == '0'
+        uses: actions/checkout@v4
+        with: { path: app, persist-credentials: false, fetch-depth: 0 }
+      - if: steps.open.outputs.count == '0'
+        uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - if: steps.open.outputs.count == '0'
+        uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - if: steps.open.outputs.count == '0'
+        run: |
+          pip install semgrep
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | sudo tar -xz -C /usr/local/bin gitleaks
+      - name: Fix and open a PR
+        id: fix
+        if: steps.open.outputs.count == '0'
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          npm install --prefix tool/patcher --no-audit --no-fund
+          node tool/patcher/src/secure.js --dir app --app "$APP_DIR" --repo "$GITHUB_REPOSITORY" --pr
+
+  # Runs the app's own code, so this job has no secrets and cannot write anything.
+  verify:
+    needs: patch
+    if: needs.patch.outputs.branch != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      before: ${{ steps.before.outputs.result }}
+      after: ${{ steps.after.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: before, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: after, ref: "${{ needs.patch.outputs.branch }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: after
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: node tool/patcher/src/build-check.js "after/$APP_DIR"
+      - id: before
+        env:
+          APP_DIR: ${{ vars.APP_DIR || '.' }}
+        run: node tool/patcher/src/build-check.js "before/$APP_DIR"
+
+  # Writes the result on the pull request. Runs none of the app's code.
+  report:
+    needs: [patch, verify]
+    if: always() && needs.patch.outputs.branch != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: "${{ vars.VIBEGUARD_REPO }}", path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.patch.outputs.branch }}
+          BEFORE: ${{ needs.verify.outputs.before }}
+          AFTER: ${{ needs.verify.outputs.after || 'none' }}
+        run: |
+          node -e 'import(process.cwd()+"/tool/patcher/src/build-check.js").then(m=>process.stdout.write(m.verdict(process.env.BEFORE,process.env.AFTER)))' > verdict.txt
+          gh pr comment "$BRANCH" --repo "$GITHUB_REPOSITORY" --body-file verdict.txt

@@ -13,8 +13,8 @@ function under(folder) {
   });
 }
 export const engine = () => [
-  ...under("auditor/src/"), ...under("auditor/rules/"), ...under("demo-app/"), "auditor/package.json", "patcher/package.json", "patcher/src/fixmate.js",
-  "dashboard/package.json", "dashboard/history.js", "dashboard/public/package.json", "dashboard/public/explain.js", "dashboard/public/howto.js",
+  ...under("auditor/src/"), ...under("auditor/rules/"), ...under("demo-app/"), "auditor/package.json", "patcher/package.json", ...under("patcher/src/"), ...under("patcher/templates/"), ...under("patcher/agents/"),
+  "dashboard/package.json", "dashboard/history.js", "dashboard/public/package.json", "dashboard/public/explain.js", "dashboard/public/howto.js", "dashboard/public/checklist.js", "dashboard/public/hardening.js",
 ].sort();
 
 export function screen(name) {

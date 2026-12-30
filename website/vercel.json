@@ -40,6 +40,14 @@
     "api/check.js": {
       "maxDuration": 300,
       "includeFiles": "{engine/**,node_modules/npm/**,node_modules/dugite/git/bin/git,node_modules/dugite/git/libexec/git-core/git-remote-http,node_modules/dugite/git/ssl/**}"
+    },
+    "api/fix.js": {
+      "maxDuration": 300,
+      "includeFiles": "{engine/**,node_modules/npm/**,node_modules/dugite/git/bin/git,node_modules/dugite/git/libexec/git-core/git-remote-http,node_modules/dugite/git/ssl/**}"
+    },
+    "api/protect.js": {
+      "maxDuration": 60,
+      "includeFiles": "engine/patcher/templates/ci/**"
     }
   }
 }
