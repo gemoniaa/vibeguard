@@ -1,5 +1,5 @@
 // Accept a fix, undo it and Always protect on the website: the desktop app's own code.
-import { Problem, readBody, send, passOf, connection, github } from "../lib/server.js";
+import { Problem, readBody, send, passOf, connection, github, aiKeys } from "../lib/server.js";
 import * as protect from "../engine/patcher/src/protect.js";
 
 const REPO = /^(?!\.)[\w.-]{1,100}\/(?!\.\.?$)[\w.-]{1,100}$/;
@@ -19,7 +19,7 @@ const ACTIONS = {
   fixes: (octokit, repo) => protect.fixStatus(octokit, repo),
   accept: (octokit, repo, body) => protect.acceptFix(octokit, repo, { number: Number(body.number), sha: String(body.sha), untested: body.untested === true }),
   undo: (octokit, repo, body) => protect.undoFix(octokit, repo, Number(body.number)),
-  protect: (octokit, repo, body) => protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true }),
+  protect: (octokit, repo, body) => protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true, keys: aiKeys(body.keys) }),
 };
 
 export default async function handler(req, res) {

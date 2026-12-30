@@ -342,7 +342,7 @@ async function fixRepoJob(o, emit) {
   emit({ type: "fix-report", text: fs.readFileSync(report, "utf8") });
   const done = readJson(resultFile);
   lastLeft = { findings: done.left, stack: done.stack };
-  emit({ type: "fix-result", fixed: done.fixed, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })) });
+  emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })) });
 }
 
 function listPatches() {

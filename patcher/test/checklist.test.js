@@ -36,6 +36,9 @@ test("secrets, unsure HTML and files holding a secret are not counted as auto fi
   const f = (rule, file) => ({ rule, file, line: 1 });
   const got = autoFixable([f("SECRET-001", "a.js"), f("INJ-001", "a.js"), f("XSS-003", "b.js"), f("AUTH-001", "b.js"), f("XSS-001", "c.js")]);
   assert.deepEqual(got.map((x) => x.file), ["c.js"]);
+  // headers are fixed without AI, unless the project has its own vercel.json
+  assert.equal(autoFixable([f("EDGE-001", "(hosting config)")], ["HTML"]).length, 1);
+  assert.equal(autoFixable([f("EDGE-001", "vercel.json")], ["HTML"]).length, 0);
 });
 
 test("a big file is sent in parts and a busy AI is waited for", async () => {

@@ -200,7 +200,9 @@ ${yours.join("\n")}`;
 
 /** Which problems "Fix my app" may try. The fixer and the screen use the same rule. */
 export const AI_RULES = /^(XSS|INJ|API|CORS|COOKIE|PAY|RLS|RATE|TLS|REDIR|SAAS|SSRF|PATH|AI|UPL|ERR|LOG|CSRF|SEM|HOOK|DATA|IDOR|ADMIN|LOGIN|SESS|PRIV|CONF|RESET|VERIFY|DES|DOS|NOSQL|XXE|SSTI|TPL)-|^AUTH-002/;
-export function autoFixable(findings) {
+export function autoFixable(findings, stack = []) {
+  // missing security headers need no AI: the fixer adds vercel.json when a web app has none
+  const headers = stack.some((x) => x === "Next.js" || x === "HTML") && !findings.some((f) => f.rule === "EDGE-001" && f.file === "vercel.json");
   const secret = new Set(findings.filter((f) => f.rule.startsWith("SECRET")).map((f) => f.file));
-  return findings.filter((f) => AI_RULES.test(f.rule) && f.rule !== "XSS-003" && !secret.has(f.file));
+  return findings.filter((f) => (headers && f.rule === "EDGE-001") || (AI_RULES.test(f.rule) && f.rule !== "XSS-003" && !secret.has(f.file)));
 }

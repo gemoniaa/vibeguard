@@ -16,7 +16,7 @@ Full check results, fix reports, backups, your own AI keys and your sign-in sess
 
 ## On the website
 
-The website is hosted on Vercel, which like any web host sees your IP address. Your sign-in session and your recent check results and reports are kept in your browser. When you check a project on the website, our server downloads it, checks it and deletes it right after; the code is not stored. Fix does the same: parts of your code go to an AI service to be fixed, and the fix is put on your GitHub as a pull request. Always protect adds one file to your project on GitHub and works there. Package names and versions are sent to npm from there.
+The website is hosted on Vercel, which like any web host sees your IP address. Your sign-in session and your recent check results and reports are kept in your browser. When you check a project on the website, our server downloads it, checks it and deletes it right after; the code is not stored. Fix does the same: parts of your code go to an AI service to be fixed, and the fix is put on your GitHub as a pull request. Always protect adds one file to your project on GitHub and works there. If you add your own AI key on the website, it is kept in your browser and sent to our server only while you fix or protect a project; it is not stored there. Always protect saves it as an encrypted secret in your own GitHub project. Package names and versions are sent to npm from there.
 
 ## What is sent to AI companies
 

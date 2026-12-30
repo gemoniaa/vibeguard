@@ -97,7 +97,7 @@ const load = (name) => { try { return JSON.parse(localStorage.getItem(kept(name)
 function keep(name, list) {
   try { localStorage.setItem(kept(name), JSON.stringify(list)); } catch { /* storage full: only the list on this computer is shorter */ }
 }
-const forget = () => { for (const name of ["history", "marks"]) localStorage.removeItem(kept(name)); };
+const forget = () => { for (const name of ["history", "marks", "ai-keys"]) localStorage.removeItem(kept(name)); };
 // what "Copy fix prompt" needs, kept for a reload of this tab
 const CHECK_KEY = "vg-last-check";
 let lastCheck = null;
@@ -150,11 +150,21 @@ function device() {
   return id;
 }
 
+/** The person's own AI keys stay in this browser and go along only when they fix or protect. */
+const myKeys = () => { try { return JSON.parse(localStorage.getItem(kept("ai-keys"))) || {}; } catch { return {}; } };
+const savedKeys = () => (account.signedIn() ? Object.fromEntries(Object.keys(myKeys()).map((n) => [n, true])) : {});
+function saveKey({ name, value }) {
+  if (!["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"].includes(name)) throw new Error("Unknown key");
+  if (!/^[\w.\-]{10,300}$/.test(value || "")) throw new Error("That does not look like a key. Copy the whole key and paste it again.");
+  localStorage.setItem(kept("ai-keys"), JSON.stringify({ ...myKeys(), [name]: value }));
+  return savedKeys();
+}
+
 async function patch({ mode, repo }) {
   leftPrompts = {};
   const res = await realFetch("/api/fix", {
     method: "POST", headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` },
-    body: JSON.stringify({ mode, repo, device: device() }),
+    body: JSON.stringify({ mode, repo, device: device(), keys: myKeys() }),
   });
   if (!res.ok) return res;
   // the prompts for what is left stay here, for the "copy prompt" button
@@ -232,7 +242,8 @@ const ROUTES = {
   "POST /api/github/move": async () => { await gh("move", { token: conflict?.token }); conflict = null; return {}; },
   "POST /api/github/keep": () => { conflict = null; return {}; },
   "POST /api/github/repos": () => gh("repos"),
-  "GET /api/keys": () => ({}),
+  "GET /api/keys": savedKeys,
+  "POST /api/keys": saveKey,
   "GET /api/starred": () => ({ starred: false }),
   "POST /api/fixmate": fixPrompt,
   "POST /api/left-prompt": ({ assistant }) => {
@@ -244,7 +255,7 @@ const ROUTES = {
   "GET /api/fixes": (body, url) => guard("fixes", { repo: url.searchParams.get("repo") }),
   "POST /api/accept": (body) => guard("accept", body),
   "POST /api/undo": (body) => guard("undo", body),
-  "POST /api/protect": (body) => guard("protect", body),
+  "POST /api/protect": (body) => guard("protect", { ...body, keys: myKeys() }),
 };
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });

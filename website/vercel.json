@@ -47,7 +47,7 @@
     },
     "api/protect.js": {
       "maxDuration": 60,
-      "includeFiles": "engine/patcher/templates/ci/**"
+      "includeFiles": "{engine/patcher/templates/ci/**,node_modules/libsodium*/**}"
     }
   }
 }

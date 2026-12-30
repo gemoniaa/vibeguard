@@ -57,3 +57,7 @@ export async function connection(jwt) {
   if (!link) throw new Problem("Connect GitHub first.", 409);
   return link;
 }
+
+/** A person's own AI keys, sent from their browser for this one request. Never saved or logged here. */
+export const aiKeys = (sent) => Object.fromEntries(["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]
+  .filter((n) => typeof sent?.[n] === "string" && /^[\w.\-]{10,300}$/.test(sent[n])).map((n) => [n, sent[n]]));

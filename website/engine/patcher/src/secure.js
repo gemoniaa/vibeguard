@@ -114,7 +114,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const report = path.join(process.env.VIBEGUARD_DATA || path.join(repoRoot, "data"), "fix-report.md");
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, toMarkdown(result));
-    fs.writeFileSync(path.join(process.env.VIBEGUARD_DATA || path.join(repoRoot, "data"), "fix-result.json"), JSON.stringify({ fixed: result.fixed.length, left: result.left, stack: result.stack.detected }));
+    fs.writeFileSync(path.join(process.env.VIBEGUARD_DATA || path.join(repoRoot, "data"), "fix-result.json"), JSON.stringify({ fixed: result.fixed.length, left: result.left, stack: result.stack.detected, limit: result.limit }));
     console.log(`\nFixed (needs testing): ${result.fixed.length}\nStill needs you: ${result.left.length}\nFiles changed: ${files.length}`);
     for (const n of result.notes) console.log(`NOTE: ${n}`);
     console.log(pr ? `Pull request: ${pr.url}` : openPr ? "No safe changes, so no pull request." : "Preview only. Add --pr to open a pull request.");

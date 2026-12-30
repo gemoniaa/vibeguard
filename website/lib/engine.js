@@ -112,7 +112,7 @@ const script = (name) => path.join(root, "engine", name);
 const prompts = (left, stack) => Object.fromEntries(Object.keys(ASSISTANTS).map((assistant) => [assistant, left.length ? buildBatchPrompt({ findings: left, stack, assistant }) : ""]));
 
 /** "Fix my app" on a project: the desktop app's own fixer. It opens a pull request; nothing of theirs is run. */
-export async function fix({ repo, token, jwt, device, emit }) {
+export async function fix({ repo, token, jwt, device, keys = {}, emit }) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
   try {
     const env = toolbox(work);
@@ -125,7 +125,7 @@ export async function fix({ repo, token, jwt, device, emit }) {
     let reason = "";
     const code = await run(process.execPath, [script("patcher/src/secure.js"), "--dir", dir, "--app", ".", "--repo", repo, "--pr"], {
       cwd: work, timeout: 270000,
-      env: { ...env, VG_PROGRESS: "1", VG_DEADLINE: String(Date.now() + 190000), VIBEGUARD_DATA: data, VIBEGUARD_HOME: home, VIBEGUARD_ACCOUNT_TOKEN: jwt, GITHUB_TOKEN: token },
+      env: { ...env, ...keys, VG_PROGRESS: "1", VG_DEADLINE: String(Date.now() + 190000), VIBEGUARD_DATA: data, VIBEGUARD_HOME: home, VIBEGUARD_ACCOUNT_TOKEN: jwt, GITHUB_TOKEN: token },
       onLine: (line) => {
         if (/^(PROGRESS|STEP|AI_NOW) /.test(line)) emit({ type: "log", line });
         reason = line.match(/^Stopped: (.+)/)?.[1] || reason;
@@ -136,7 +136,7 @@ export async function fix({ repo, token, jwt, device, emit }) {
     if (code !== 0) throw new Problem(reason || "The AI could not finish the fix. Please try again.", 502);
     const done = JSON.parse(fs.readFileSync(path.join(data, "fix-result.json"), "utf8"));
     emit({ type: "fix-report", text: fs.readFileSync(path.join(data, "fix-report.md"), "utf8") });
-    emit({ type: "fix-result", fixed: done.fixed, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })), prompts: prompts(done.left, done.stack) });
+    emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })), prompts: prompts(done.left, done.stack) });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

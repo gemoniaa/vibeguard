@@ -29,6 +29,8 @@ export default async function handler(req, res) {
 
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
   const emit = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+  // a quiet connection gets cut by some networks and VPNs while the AI is thinking
+  const alive = setInterval(() => res.write(": still working\n\n"), 5000);
   try {
     const { report, extra } = await check({ ...job, onLine: (line) => /^(PROGRESS|STEP) /.test(line) && emit({ type: "log", line }) });
     emit({ type: "report", report, extra });
@@ -37,5 +39,6 @@ export default async function handler(req, res) {
     emit({ type: "error", message: e.status ? e.message : "The check could not finish. Please try again." });
     emit({ type: "end", ok: false });
   }
+  clearInterval(alive);
   res.end();
 }

@@ -109,9 +109,10 @@ async function job(path, body, on, signal) {
   activityBox.open = true;
   const reader = (await call(path, body, signal)).body.getReader();
   const dec = new TextDecoder();
-  let buf = "", error = "";
+  let buf = "", error = "", ended = false;
+  const cut = "The connection was cut while VibeGuard was working. Wait 2 minutes, then press Check again: a fix may already be waiting. If you use a VPN, turn it off.";
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch(() => { throw new Error(cut); });
     if (done) break;
     buf += dec.decode(value, { stream: true });
     let i;
@@ -121,10 +122,12 @@ async function job(path, body, on, signal) {
       const ev = JSON.parse(chunk.slice(6));
       if (ev.type === "log") fromEngine(ev.line);
       if (ev.type === "gate") progress(ev.status === "ok" ? 15 : 5, ev.text);
+      if (ev.type === "end") ended = true;
       if (ev.type === "error") error = ev.message; else on(ev);
     }
   }
   if (error) throw new Error(error);
+  if (!ended) throw new Error(cut);
 }
 function countTo(n) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return ($("count").textContent = n);
@@ -236,7 +239,7 @@ async function render(report) {
   showWatch().catch((e) => fail(e.message));
   undoButton.hidden = !report.canUndo;
   found = report.findings;
-  const can = autoFixable(found);
+  const can = autoFixable(found, report.stack?.detected);
   const left = found.filter((f) => !can.includes(f));
   shown = { report, left, fixed: 0, done: null };
   const { id } = report.scan;
@@ -263,19 +266,20 @@ async function render(report) {
 
 /** After "Fix my app": what was fixed, and what is still left for the person and their AI. */
 async function showDone(done) {
-  const { fixed, left, detail } = done;
+  const { fixed, left, detail, waiting } = done;
   shown.left = left; shown.fixed = fixed; shown.done = done;
-  moreUsage.hidden = true;
+  moreUsage.hidden = !done.limit;
   $("question").hidden = true;
   $("tick").toggleAttribute("hidden", true);
   $("count").hidden = true;
-  $("verdict").textContent = fixed ? `VibeGuard fixed ${fixed} ${fixed === 1 ? "problem" : "problems"}` : "Nothing was changed automatically";
-  $("detail").textContent = detail;
+  const count = `${fixed} ${fixed === 1 ? "problem" : "problems"}`;
+  $("verdict").textContent = !fixed ? "Nothing was changed automatically" : waiting ? `Fix ready for ${count}` : `VibeGuard fixed ${count}`;
+  $("detail").textContent = done.limit ? `${detail} Your free AI limit ran out. Add your own free key, then check again and press Fix my app.` : detail;
   const rest = needsYou(left);
-  showScore([["passed", "Fixed by VibeGuard", found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
+  showScore([["passed", waiting ? "Ready, not added yet" : "Fixed by VibeGuard", found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
   score.querySelector("b").textContent = fixed;
   $("fix").hidden = true;
-  fixNote.textContent = "Now copy one prompt for everything else.";
+  fixNote.textContent = waiting ? "First add the fix below. Then copy one prompt for everything else." : "Now copy one prompt for everything else.";
   toolPick.hidden = masterButton.hidden = !rest.length;
   await renderList(left);
   calm();
@@ -581,8 +585,8 @@ async function fix() {
     if (repo ? result : passed !== false && patch) await finishProgress();
     if (repo) {
       if (!result) throw new Error("The fix did not finish. Please try again.");
-      await showDone({ fixed: result.fixed, left: result.left,
-        detail: pr ? "Add the fix below to your project, then test your app." : "No code was changed. Use the prompt below." });
+      await showDone({ fixed: result.fixed, left: result.left, limit: result.limit,
+        waiting: !!pr, detail: pr ? "Your app has not changed yet. Press Add the fix to my project below, then Check again." : "No code was changed. Use the prompt below." });
     } else {
       if (!patch || passed === false) throw new Error("The fix did not pass its safety tests, so it was not accepted.");
       // two problems can read the same: take only as many as are still there
