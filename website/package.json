@@ -1,0 +1,14 @@
+{
+  "name": "vibeguard-website",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "sync": "node sync.mjs",
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "dugite": "3.3.4",
+    "npm": "11.21.3"
+  }
+}

@@ -40,7 +40,8 @@ export function codeContext(root, finding, around = 8) {
   let real;
   try {
     real = fs.realpathSync(full);
-    if (!real.startsWith(fs.realpathSync(root) + path.sep) || fs.statSync(real).size > 500_000) return null;
+    const info = fs.statSync(real);
+    if (!real.startsWith(fs.realpathSync(root) + path.sep) || !info.isFile() || info.size > 500_000) return null; // some problems point at a folder
   } catch { return null; }
   // redact the whole file first, so a secret that starts above the window stays hidden
   const lines = redact(fs.readFileSync(real, "utf8")).split(/\r?\n/);

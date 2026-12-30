@@ -98,9 +98,11 @@ export function createAccount({ store, fetchImpl = (...a) => fetch(...a), lock =
   // only to show it on screen; the server checks the token itself
   const email = () => { try { return JSON.parse(atob(saved().access.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).email || ""; } catch { return ""; } };
 
+  const addCheck = async (row) => call("/rest/v1/past_checks", { method: "POST", token: await token(), body: [row], headers: { prefer: "resolution=ignore-duplicates" } });
+  const id = () => saved()?.id || "";
   const pastChecks = async () => call("/rest/v1/past_checks?select=id,at,project,total,urgent,gone,fresh&order=at.desc&limit=50", { token: await token() });
   // asked through this website's own address, which passes it on to the server
   const usage = async () => call("/api/usage", { base: "", token: PUBLIC_KEY, headers: { "x-vibeguard-token": await token() } });
 
-  return { signedIn: () => !!saved(), loginUrl, finishLogin, logout, profile, setUsername, checkUsername, deleteAccount, email, pastChecks, usage };
+  return { signedIn: () => !!saved(), loginUrl, finishLogin, logout, profile, setUsername, checkUsername, deleteAccount, email, id, pass: token, addCheck, pastChecks, usage };
 }

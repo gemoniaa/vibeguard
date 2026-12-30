@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { createAccount } from "../../website/account.js";
-import { SCREENS, screen } from "../../website/sync.mjs";
+import { SCREENS, screen, engine } from "../../website/sync.mjs";
+import checkApi from "../../website/api/check.js";
+import githubApi from "../../website/api/github.js";
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const reply = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
@@ -42,4 +44,20 @@ test("website never writes server data as HTML, and sends security headers", () 
 
 test("website screens are the same as the desktop app's (run: node website/sync.mjs)", () => {
   for (const name of SCREENS) assert.equal(fs.readFileSync(new URL(`../../website/${name}`, import.meta.url), "utf8"), screen(name), name);
+});
+
+test("website check engine is the same as the desktop app's (run: node website/sync.mjs)", () => {
+  const text = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  for (const name of engine()) assert.equal(text(`../../website/engine/${name}`), text(`../../${name}`), name);
+});
+
+test("website server does nothing without a signed-in person and our own page", async () => {
+  for (const api of [checkApi, githubApi]) {
+    for (const [method, headers, status] of [["GET", {}, 405], ["POST", {}, 405], ["POST", { "x-vibeguard": "1" }, 401]]) {
+      let body = "";
+      const res = { setHeader() {}, end(b) { body = b; }, writeHead() { assert.fail("started a check"); } };
+      await api({ method, headers, body: { mode: "repo", repo: "a/b", action: "status" } }, res);
+      assert.equal(res.statusCode, status, body);
+    }
+  }
 });

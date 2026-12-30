@@ -16,7 +16,7 @@ Full check results, fix reports, backups, your own AI keys and your sign-in sess
 
 ## On the website
 
-The website is hosted on Vercel, which like any web host sees your IP address. Your sign-in session is kept in your browser's storage until you sign out.
+The website is hosted on Vercel, which like any web host sees your IP address. Your sign-in session and your recent check results and reports are kept in your browser. When you check a project on the website, our server downloads it, checks it and deletes it right after; the code is not stored. Package names and versions are sent to npm from there.
 
 ## What is sent to AI companies
 
