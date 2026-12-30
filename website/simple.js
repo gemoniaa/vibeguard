@@ -862,7 +862,8 @@ function calm() {
   const wait = "A fix is already waiting below. Add it first, then press Check again.";
   if (ready && fixNote.textContent !== wait) fixNote.textContent = wait;
   else if (!ready && fixNote.textContent === wait) fixNote.textContent = "Press Fix. Then copy one prompt for everything else.";
-  masterButton.className = fixable && !ready ? "small" : "big"; // only one big button at a time
+  // only one big button at a time: Fix or Add the fix comes first, the prompt is the lighter one
+  masterButton.className = fixable || ready || shown?.done?.waiting ? "small" : "big";
   watcher.takeRecords();
   tidying = false;
 }

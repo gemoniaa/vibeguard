@@ -27,6 +27,7 @@ input { width: 100%; max-width: 460px; text-align: center; }
 .big:hover { transform: translateY(-2px); }
 .big:active { transform: scale(.97); }
 .big:disabled { opacity: .5; cursor: wait; }
+#accept { max-width: 100%; padding: 30px; font-size: 30px; }
 .link { background: none; border: 0; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; padding: 8px; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .spinner { width: 72px; height: 72px; margin: 60px auto 20px; border: 8px solid var(--card); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
