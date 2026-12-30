@@ -41,11 +41,13 @@ export function createAccount({ store, fetchImpl = (...a) => fetch(...a), lock =
   }
 
   /** One click on GitHub connects it to the signed-in account. */
-  async function connectUrl(back) {
+  // plain: this GitHub already belongs to another VibeGuard account, so it is not linked,
+  // only asked for its key. The signed-in account stays the same.
+  async function connectUrl(back, plain) {
     const t = await token();
     const me = await call("/auth/v1/user", { token: t });
     const q = await prepare("github", back, { github: true, connect: true });
-    if (me.identities?.some((i) => i.provider === "github")) return `${SERVER}/auth/v1/authorize?${q}`;
+    if (plain || me.identities?.some((i) => i.provider === "github")) return `${SERVER}/auth/v1/authorize?${q}`;
     q.set("skip_http_redirect", "true");
     const { url } = await call(`/auth/v1/user/identities/authorize?${q}`, { token: t });
     if (!url?.startsWith("https://")) throw new Error("One-click connect is not available.");

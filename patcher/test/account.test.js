@@ -124,6 +124,9 @@ test("signing in with GitHub also connects it, and connecting never switches the
   assert.equal(linked, "https://github.com/login/oauth/authorize?x");
   await account.finishLogin("c", session("someone-else"));
   assert.equal(account.currentId(), "u1");
+  // a GitHub owned by another account is asked for without linking
+  const plain = await account.connectUrl("http://x/cb", async () => reply({ identities: [{ provider: "google" }] }), true);
+  assert.match(plain, /\/auth\/v1\/authorize\?provider=github/);
   account.loginUrl("google", "x");
   assert.deepEqual(await account.finishLogin("c", session("u1")), { github: "" });
   account.logout();

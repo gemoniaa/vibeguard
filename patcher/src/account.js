@@ -38,12 +38,14 @@ export function loginUrl(provider, back) {
 const ask = (provider, back) => new URLSearchParams({ provider, redirect_to: back, code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "s256", ...(provider === "github" ? { scopes: "repo workflow" } : {}) });
 
 /** One click on GitHub connects it to the signed-in account. */
-export async function connectUrl(back, fetchImpl) {
+// plain: this GitHub already belongs to another VibeGuard account, so it is not linked,
+// only asked for its key. The signed-in account stays the same.
+export async function connectUrl(back, fetchImpl, plain) {
   const t = await token(fetchImpl);
   const me = await call("/auth/v1/user", { token: t, fetchImpl });
   verifier = crypto.randomBytes(48).toString("base64url");
   flow = { github: true, connect: true };
-  if (me.identities?.some((i) => i.provider === "github")) return `${URL_()}/auth/v1/authorize?${ask("github", back)}`;
+  if (plain || me.identities?.some((i) => i.provider === "github")) return `${URL_()}/auth/v1/authorize?${ask("github", back)}`;
   const q = ask("github", back);
   q.set("skip_http_redirect", "true");
   const { url } = await call(`/auth/v1/user/identities/authorize?${q}`, { token: t, fetchImpl });

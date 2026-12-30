@@ -390,9 +390,17 @@ const server = http.createServer(async (req, res) => {
   // VibeGuard account. The browser comes back to /account/callback after Google or GitHub.
   if (url.pathname === "/account/callback" && req.method === "GET") {
     let ok = true;
+    const error = url.searchParams.get("error_code") || "";
+    // this GitHub belongs to another VibeGuard account: ask GitHub again, without linking it
+    if (error === "identity_already_exists") {
+      try {
+        res.writeHead(302, { location: await account.connectUrl(`http://${host}/account/callback`, undefined, true), "cache-control": "no-store" });
+        return res.end();
+      } catch { /* the code below still works */ }
+    }
     try { fromLogin = (await account.finishLogin(url.searchParams.get("code"))).github; } catch { ok = false; }
     // one click is not possible for this person: the next try shows a code instead
-    if (/identity|linking/.test(url.searchParams.get("error_code") || "")) codeOnly = true;
+    if (/identity|linking/.test(error)) codeOnly = true;
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
     return res.end(signInPage(ok));
   }

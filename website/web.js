@@ -29,6 +29,11 @@ const ready = (async () => {
   const query = new URLSearchParams(location.search);
   if (!query.has("code") && !query.has("error")) return;
   history.replaceState(null, "", "/"); // the one-time code does not stay in the address bar
+  // this GitHub belongs to another VibeGuard account: ask GitHub again, without linking it
+  if (query.get("error_code") === "identity_already_exists") {
+    try { return location.assign(await account.connectUrl(`${location.origin}/`, true)); }
+    catch { /* the code below still works */ }
+  }
   // one click is not possible for this person: the next try shows a code instead
   if (/identity|linking/.test(query.get("error_code") || "")) {
     localStorage.setItem(CODE_ONLY, "1");
