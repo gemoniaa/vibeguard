@@ -71,13 +71,36 @@ export function createAccount({ store, fetchImpl = (...a) => fetch(...a), lock =
     } catch (e) {
       if (e.code === "P0001") throw new Error("You can change your username once in 14 days.");
       if (e.code !== "23505") throw e;
-      throw new Error("That username is taken. Try adding a number.");
+      throw Object.assign(new Error("That username is taken."), { suggestions: await suggest(username, t) });
     }
   }
+
+  const free = (names, t) => call("/rest/v1/rpc/free_usernames", { method: "POST", token: t, body: { p_names: names } });
+
+  async function suggest(username, t) {
+    const base = username.slice(0, 15), n = () => 10 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9989);
+    const ideas = [`${base}_${n()}`, `${base}${n()}`, `${base}_dev`, `the_${base}`, `${base}_${n()}`];
+    return ((await free(ideas, t).catch(() => [])) || []).slice(0, 3);
+  }
+
+  async function checkUsername(name) {
+    const username = String(name || "").trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return { free: false, reason: "Use 3 to 20 letters, numbers or _" };
+    const t = await token();
+    return (await free([username], t))?.includes(username) ? { free: true } : { free: false, reason: "That username is taken.", suggestions: await suggest(username, t) };
+  }
+
+  async function deleteAccount() {
+    await call("/rest/v1/rpc/delete_me", { method: "POST", token: await token(), body: {} });
+    logout();
+  }
+
+  // only to show it on screen; the server checks the token itself
+  const email = () => { try { return JSON.parse(atob(saved().access.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).email || ""; } catch { return ""; } };
 
   const pastChecks = async () => call("/rest/v1/past_checks?select=id,at,project,total,urgent,gone,fresh&order=at.desc&limit=50", { token: await token() });
   // asked through this website's own address, which passes it on to the server
   const usage = async () => call("/api/usage", { base: "", token: PUBLIC_KEY, headers: { "x-vibeguard-token": await token() } });
 
-  return { signedIn: () => !!saved(), loginUrl, finishLogin, logout, profile, setUsername, pastChecks, usage };
+  return { signedIn: () => !!saved(), loginUrl, finishLogin, logout, profile, setUsername, checkUsername, deleteAccount, email, pastChecks, usage };
 }

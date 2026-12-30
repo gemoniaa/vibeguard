@@ -1,6 +1,6 @@
 # VibeGuard Privacy Policy
 
-Last updated: 28 December 2026
+Last updated: 30 December 2026
 
 ## Who runs VibeGuard
 
@@ -13,6 +13,10 @@ Your email address and the basic profile Google or GitHub gives at sign-in (such
 ## What stays on your computer
 
 Full check results, fix reports, backups, your own AI keys and your sign-in session. Removing the app may leave these files on your computer.
+
+## On the website
+
+The website is hosted on Vercel, which like any web host sees your IP address. Your sign-in session is kept in your browser's storage until you sign out.
 
 ## What is sent to AI companies
 

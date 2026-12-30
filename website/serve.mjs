@@ -1,11 +1,14 @@
 // Runs the website on this computer the way Vercel does: same files, same headers, same usage address.
 import http from "node:http";
 import fs from "node:fs";
+import { SCREENS } from "./sync.mjs";
 
 const config = JSON.parse(fs.readFileSync(new URL("vercel.json", import.meta.url)));
 const headers = Object.fromEntries(config.headers[0].headers.map((h) => [h.key, h.value]));
 delete headers["Strict-Transport-Security"];
-const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/account.js": ["account.js", "text/javascript"], "/style.css": ["style.css", "text/css"] };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const FILES = Object.fromEntries([...SCREENS, "web.js", "account.js"].map((n) => [`/${n}`, [n, TYPES[n.slice(n.lastIndexOf("."))]]]));
+FILES["/"] = FILES["/index.html"];
 const port = Number(process.env.PORT || 5173);
 
 http.createServer(async (req, res) => {

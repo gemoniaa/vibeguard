@@ -1,6 +1,6 @@
 # VibeGuard Terms of Use
 
-Last updated: 28 December 2026
+Last updated: 30 December 2026
 
 ## Who can use it
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { createAccount } from "../../website/account.js";
+import { SCREENS, screen } from "../../website/sync.mjs";
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 const reply = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
@@ -34,7 +35,11 @@ test("website signs out when the server ends the session, not when offline", asy
 
 test("website never writes server data as HTML, and sends security headers", () => {
   const read = (name) => fs.readFileSync(new URL(`../../website/${name}`, import.meta.url), "utf8");
-  assert.doesNotMatch(read("app.js"), /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(read("web.js"), /innerHTML|insertAdjacentHTML|document\.write/);
   const keys = JSON.parse(read("vercel.json")).headers[0].headers.map((h) => h.key);
   for (const key of ["Content-Security-Policy", "Strict-Transport-Security", "X-Content-Type-Options"]) assert.ok(keys.includes(key), key);
+});
+
+test("website screens are the same as the desktop app's (run: node website/sync.mjs)", () => {
+  for (const name of SCREENS) assert.equal(fs.readFileSync(new URL(`../../website/${name}`, import.meta.url), "utf8"), screen(name), name);
 });
