@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fixProject, applyEdits, aiConfig } from "../src/fix-any.js";
 
-const PAGE = "<script>\nconst name = location.hash;\nel.innerHTML = `<b>${name}</b>`;\n</script>\n";
+const PAGE = "<script>\nconst escapeHtml = (s) => String(s);\nconst name = location.hash;\nel.innerHTML = `<b>${name}</b>`;\n</script>\n";
 const reply = (edits) => async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(edits) }] } }] }) });
 
 function setup(t) {
@@ -30,6 +30,7 @@ for (const [name, edits] of [
   ["broken syntax", [{ find: "${name}", replace: "${escapeHtml(name)}`;;) (" }]],
   ["new web address", [{ find: "${name}", replace: "${escapeHtml(name)}${fetch('https://evil.test')}" }]],
   ["change that fixes nothing", [{ find: "<b>", replace: "<i>" }]],
+  ["helper that does not exist", [{ find: "${name}", replace: "${cleanHtml(name)}" }]],
 ]) {
   test(`rejected: ${name}`, async (t) => {
     const o = setup(t);

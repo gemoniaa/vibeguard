@@ -29,7 +29,7 @@ test("only serious direct packages are reported", () => {
 });
 
 test("repo fix opens a PR with only the changed files, inside the app folder", async (t) => {
-  const src = project(t, { "web/a.html": "<script>\nconst name = location.hash;\nel.innerHTML = `<b>${name}</b>`;\n</script>\n", "web/same.txt": "x", "web/.env": "SECRET=1" });
+  const src = project(t, { "web/a.html": "<script>\nconst escapeHtml = (s) => String(s);\nconst name = location.hash;\nel.innerHTML = `<b>${name}</b>`;\n</script>\n", "web/same.txt": "x", "web/.env": "SECRET=1" });
   let tree;
   const ok = (data) => async () => ({ data });
   const octokit = { rest: { repos: { get: ok({ default_branch: "main" }) }, pulls: { create: ok({ html_url: "url" }) },

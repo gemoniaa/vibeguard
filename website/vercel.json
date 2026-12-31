@@ -43,7 +43,7 @@
     },
     "api/fix.js": {
       "maxDuration": 300,
-      "includeFiles": "{engine/**,node_modules/npm/**,node_modules/dugite/git/bin/git,node_modules/dugite/git/libexec/git-core/git-remote-http,node_modules/dugite/git/ssl/**}"
+      "includeFiles": "{engine/**,node_modules/acorn/**,node_modules/eslint-scope/**,node_modules/esrecurse/**,node_modules/estraverse/**,node_modules/npm/**,node_modules/dugite/git/bin/git,node_modules/dugite/git/libexec/git-core/git-remote-http,node_modules/dugite/git/ssl/**}"
     },
     "api/protect.js": {
       "maxDuration": 60,

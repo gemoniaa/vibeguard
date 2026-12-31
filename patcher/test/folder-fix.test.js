@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fixFolder, undoFolder, lastBackup } from "../src/folder-fix.js";
 
-const PAGE = "<script>\r\nconst name = location.hash;\r\nel.innerHTML = `<b>${name}</b>`;\r\n</script>\r\n";
+const PAGE = "<script>\r\nconst escapeHtml = (s) => String(s);\r\nconst name = location.hash;\r\nel.innerHTML = `<b>${name}</b>`;\r\n</script>\r\n";
 const answer = (during = () => {}) => async () => {
   during();
   const edits = JSON.stringify([{ find: "${name}", replace: "${escapeHtml(name)}" }]);
