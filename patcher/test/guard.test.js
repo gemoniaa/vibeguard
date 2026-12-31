@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acceptFix, undoFix, fixStatus, watchFix, setProtection, needsPerson } from "../src/protect.js";
+import { acceptFix, undoFix, fixStatus, watchFix, cancelFix, retestFix, setProtection, needsPerson } from "../src/protect.js";
 import { chainGenerate, restAll, buildChain } from "../src/chain.js";
 import { checkConnections, surface, notesFor } from "../src/map.js";
 
@@ -62,6 +62,18 @@ test("a fix that no longer fits the code is put away, and a silent test is not w
   const silent = fake({ state: "pending", installed: true, since: "2026-01-01" });
   assert.equal((await watchFix(silent.octokit, repo)).pending.check, "unchecked");
   assert.equal(silent.did("PATCH").length, 0);
+});
+
+test("the person can cancel a waiting fix or run its test again", async () => {
+  const states = (f) => f.did("PATCH /repos/{owner}/{repo}/pulls").map(([, p]) => p.state);
+  const cancel = fake({ state: "pending" });
+  await cancelFix(cancel.octokit, repo, 3);
+  assert.deepEqual(states(cancel), ["closed"]);
+  const again = fake({ state: "pending", installed: true });
+  await retestFix(again.octokit, repo, 3);
+  assert.deepEqual(states(again), ["closed", "open"]);
+  await assert.rejects(cancelFix(fake().octokit, repo, 9));
+  await assert.rejects(retestFix(fake({ state: null }).octokit, repo, 3));
 });
 
 test("undo restores the old file and refuses if it changed since", async () => {

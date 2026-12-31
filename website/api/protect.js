@@ -19,6 +19,8 @@ const ACTIONS = {
   fixes: (octokit, repo) => protect.watchFix(octokit, repo),
   accept: (octokit, repo, body) => protect.acceptFix(octokit, repo, { number: Number(body.number), sha: String(body.sha), untested: body.untested === true }),
   undo: (octokit, repo, body) => protect.undoFix(octokit, repo, Number(body.number)),
+  cancel: (octokit, repo, body) => protect.cancelFix(octokit, repo, Number(body.number)),
+  retest: (octokit, repo, body) => protect.retestFix(octokit, repo, Number(body.number)),
   protect: (octokit, repo, body) => protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true, keys: aiKeys(body.keys) }),
 };
 

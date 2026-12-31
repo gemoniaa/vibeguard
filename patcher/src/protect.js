@@ -34,7 +34,7 @@ export async function fixStatus(octokit, repository) {
     const check = { success: "passed", failure: "failed", error: "unchecked", pending: "waiting" }[state] || (installed ? "waiting" : "unchecked");
     // protection is on but nothing ever tested this fix (it is older than the protection, or the run never started)
     const untried = installed && !state && Date.now() - Date.parse(open.created_at) > UNTRIED_AFTER;
-    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, untried, since: mark?.updated_at, warning: needsPerson(files.map((f) => f.filename)),
+    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, untried, since: mark?.updated_at || open.created_at, warning: needsPerson(files.map((f) => f.filename)),
       files: files.map((f) => ({ name: f.filename, patch: (f.patch || "").slice(0, 4000) })) };
   }
   const merged = (await call("GET /repos/{owner}/{repo}/pulls", { state: "closed", sort: "updated", direction: "desc", per_page: 30 }))
@@ -65,7 +65,7 @@ export async function watchFix(octokit, repository) {
       return { ...status, pending: null };
     }
     // a test that never reported back is not waited for forever
-    if (check === "waiting" && since && Date.now() - Date.parse(since) > NO_ANSWER_AFTER) {
+    if (check === "waiting" && !untried && since && Date.now() - Date.parse(since) > NO_ANSWER_AFTER) {
       await mark("error", "The test did not run");
       return { ...status, pending: { ...status.pending, check: "unchecked" } };
     }
@@ -79,6 +79,32 @@ export async function watchFix(octokit, repository) {
     console.error(`VibeGuard could not look after the waiting fix: ${e.message}`);
   }
   return status;
+}
+
+async function waiting(octokit, repository, number) {
+  const status = await fixStatus(octokit, repository);
+  if (status.pending?.number !== number) throw new Error("That fix is not waiting any more. Press Check again.");
+  return status;
+}
+const setPull = (call, number, state) => call("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number, state });
+
+/** The person does not want this fix. Nothing in their code changes. */
+export async function cancelFix(octokit, repository, number) {
+  await waiting(octokit, repository, number);
+  await setPull(api(octokit, repository), number, "closed");
+}
+
+export async function retestFix(octokit, repository, number) {
+  const { pending, installed } = await waiting(octokit, repository, number);
+  if (!installed) throw new Error("Turn on Always protect for this project first. It runs the test.");
+  const call = api(octokit, repository);
+  if ((await call("GET /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number })).mergeable === false) {
+    await setPull(call, number, "closed");
+    throw new Error("Your code changed since this fix was made, so it was closed. Press Check again.");
+  }
+  await call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha: pending.sha, state: "pending", context: CHECK, description: "Test started by VibeGuard" });
+  await setPull(call, number, "closed");
+  await setPull(call, number, "open").catch(() => setPull(call, number, "open"));
 }
 
 /** Merges only the exact version that was checked. A fix that has not passed its test is never merged. */

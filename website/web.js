@@ -132,11 +132,11 @@ function watch(stream) {
   }));
 }
 
-async function audit({ mode, repo }) {
+async function audit({ mode, repo }, signal) {
   const project = mode === "repo" ? repo : "demo-app";
   const last = load("history").find((e) => e.project === project);
   const res = await realFetch("/api/check", {
-    method: "POST", headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` },
+    method: "POST", signal, headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` },
     body: JSON.stringify({ mode, repo, last: last && { project, summary: last.summary, findings: last.findings }, marks: load("marks") }),
   });
   if (!res.ok) return res;
@@ -255,6 +255,8 @@ const ROUTES = {
   "GET /api/fixes": (body, url) => guard("fixes", { repo: url.searchParams.get("repo") }),
   "POST /api/accept": (body) => guard("accept", body),
   "POST /api/undo": (body) => guard("undo", body),
+  "POST /api/cancel": (body) => guard("cancel", body),
+  "POST /api/retest": (body) => guard("retest", body),
   "POST /api/protect": (body) => guard("protect", { ...body, keys: myKeys() }),
 };
 
@@ -267,7 +269,7 @@ window.fetch = async (input, init = {}) => {
   await ready;
   const stream = { "/api/audit": audit, "/api/patch": patch }[url.pathname];
   if (stream) {
-    try { return await stream(JSON.parse(init.body)); } catch (e) { return json({ error: e.message }, 400); }
+    try { return await stream(JSON.parse(init.body), init.signal); } catch (e) { return json({ error: e.message }, 400); }
   }
   const route = ROUTES[`${init.method || "GET"} ${url.pathname}`];
   if (!route) return json({ error: SOON }, 501);

@@ -293,16 +293,23 @@ async function check(next) {
   fail(""); show("working");
   startProgress("Checking your app", "Getting started");
   let report = null;
+  const stop = new AbortController();
+  stopCheck.hidden = false;
+  stopCheck.onclick = () => stop.abort();
   try {
     await job("/api/audit", { ...target, appDir: "." }, (ev) => {
       if (ev.type === "report") report = ev.report;
-    });
+    }, stop.signal);
+    stopCheck.hidden = true;
     await finishProgress();
     await render(report);
     show("results");
     keepScreen();
-  } catch (e) { show("start"); fail(e.message); }
+  } catch (e) { stopCheck.hidden = true; show("start"); fail(stop.signal.aborted ? "" : e.message); }
 }
+// a check only reads, so it can be stopped at any time
+const stopCheck = el("button", { className: "small", type: "button", textContent: "Cancel", hidden: true });
+$("working").append(stopCheck);
 
 // Shown only when a free limit ran out. It opens the key boxes in AI setup.
 const moreUsage = el("button", { className: "big", type: "button", textContent: "Improve usage", hidden: true, onclick: () => {
@@ -847,17 +854,51 @@ $("results").append(details);
 const TEST_SECONDS = 180;
 const testKey = () => `vg-test-start:${target?.repo || $("repo").value}`;
 const testBar = el("progress", { max: TEST_SECONDS, value: 0, hidden: true, ariaLabel: "Testing the fix", style: "width:100%;max-width:460px" });
-$("guard-status").after(testBar);
+const testClock = el("p", { className: "where", hidden: true });
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const guardRepo = () => ($("guard").closest("#results") && target?.repo) || $("repo").value;
 let ticking = 0;
-function secondsLeft() {
+function secondsGone() {
   let start = 0;
   try { start = Number(localStorage.getItem(testKey())); } catch { /* the clock starts again */ }
-  if (!start || Date.now() - start > 30 * 60000) {
+  if (!start) {
     start = Date.now();
     try { localStorage.setItem(testKey(), start); } catch { /* only a reload restarts it */ }
   }
-  return Math.max(0, TEST_SECONDS - Math.floor((Date.now() - start) / 1000));
+  return Math.max(0, Math.floor((Date.now() - start) / 1000));
 }
+async function fixOnScreen() {
+  const res = await fetch(`/api/fixes?repo=${encodeURIComponent(guardRepo())}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data.pending;
+}
+// the clock shows when GitHub really started, also after a reload or on another device
+const syncClock = () => fixOnScreen().then((fix) => {
+  const since = Date.parse(fix?.since);
+  if (since) { localStorage.setItem(testKey(), since); calm(); }
+}).catch(() => {});
+
+/** Cancel or retry the waiting fix, then show the screen as it now is. */
+async function onFix(button, path, question, done) {
+  if (question && !confirm(question)) return;
+  button.disabled = true;
+  try {
+    const fix = await fixOnScreen();
+    if (!fix) throw new Error("That fix is not waiting any more. Press Check again.");
+    await call(path, { repo: guardRepo(), number: fix.number });
+    try { localStorage.removeItem(testKey()); } catch { /* old clock kept */ }
+    toast(done);
+    if (!$("results").hidden && target?.mode === "repo") await check(target);
+    else await showGuard(guardRepo());
+  } catch (e) { fail(e.message); }
+  button.disabled = false;
+}
+const retestButton = el("button", { className: "small", type: "button", textContent: "Run test again", hidden: true,
+  onclick: () => onFix(retestButton, "/api/retest", "", "The test is starting again.") });
+const cancelButton = el("button", { className: "small", type: "button", textContent: "Cancel this fix", hidden: true,
+  onclick: () => onFix(cancelButton, "/api/cancel", "Cancel this fix? Your code stays as it is.", "Fix cancelled. Your code did not change.") });
+$("guard-status").after(testClock, testBar, el("p", { className: "actions" }, retestButton, cancelButton));
 
 // a fix that is waiting comes first, in plain words. It can be added only after it passed its test.
 let tidying = false;
@@ -871,17 +912,21 @@ function calm() {
   const status = $("guard-status").textContent;
   const waiting = status.startsWith("A fix is waiting");
   const testing = waiting && RUNNING.test(status);
-  const left = testing ? secondsLeft() : 0;
+  const gone = testing ? secondsGone() : 0;
+  const left = testing ? Math.max(0, TEST_SECONDS - gone) : 0;
   // that test is over, so the next one gets its own clock
   if (/No fix is waiting|could not be tested|Do not use this fix|Tested:|passed its test/.test(status)) try { localStorage.removeItem(testKey()); } catch { /* old clock kept */ }
   const untested = waiting && NO_TEST.test(status);
   // no test result is coming soon: the prompt then has to cover everything, so nobody is stuck
   const stuck = untested || (waiting && FAILED.test(status)) || (testing && !left);
-  testBar.hidden = !testing || !left;
+  testBar.hidden = testClock.hidden = !testing;
+  cancelButton.hidden = !waiting;
+  retestButton.hidden = !(waiting && $("activate").hidden && (untested || (testing && !left)));
   if (testing) {
-    testBar.value = TEST_SECONDS - left;
+    testBar.value = Math.min(gone, TEST_SECONDS);
+    put(testClock, `Testing for ${clock(gone)}. It usually takes about ${clock(TEST_SECONDS)}.`);
     if (accept.hidden) accept.hidden = false;
-    ticking ||= setInterval(calm, 1000);
+    if (!ticking) { ticking = setInterval(calm, 1000); syncClock(); }
   } else {
     clearInterval(ticking); ticking = 0;
   }
@@ -895,7 +940,7 @@ function calm() {
       : testing ? `A fix is waiting. VibeGuard is still testing it, longer than usual. The button stays locked until it passes. You can use the prompt instead.${extra}`
       : untested ? `A fix is waiting. It could not be tested, so it stays locked.${$("activate").hidden ? " Use the prompt instead." : " To have it tested, turn on Always protect for this project."}${extra}`
       : `A fix is waiting. It passed its test and is ready to add to your project.${extra} Add it, then open your app and try it.`);
-    put(accept, left ? `Testing your fix, about ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`
+    put(accept, left ? "Locked until the test passes"
       : testing ? "Still testing, please wait" : untested ? "Locked: not tested" : "Add the fix to my project");
     $("undo").hidden = true;
   }
