@@ -16,7 +16,7 @@ async function projects(token) {
 
 const ACTIONS = {
   list: async (octokit, repo, body, token) => protect.protectedList(octokit, await projects(token)),
-  fixes: (octokit, repo) => protect.fixStatus(octokit, repo),
+  fixes: (octokit, repo) => protect.watchFix(octokit, repo),
   accept: (octokit, repo, body) => protect.acceptFix(octokit, repo, { number: Number(body.number), sha: String(body.sha), untested: body.untested === true }),
   undo: (octokit, repo, body) => protect.undoFix(octokit, repo, Number(body.number)),
   protect: (octokit, repo, body) => protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true, keys: aiKeys(body.keys) }),

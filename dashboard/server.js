@@ -521,7 +521,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 200, await protect.protectedList(octokit, await github.listRepos(process.env.GITHUB_TOKEN)));
         }
         if (req.method === "GET" && url.pathname === "/api/fixes") {
-          return sendJson(res, 200, await protect.fixStatus(await protect.client(process.env.GITHUB_TOKEN), valid(url.searchParams.get("repo"))));
+          return sendJson(res, 200, await protect.watchFix(await protect.client(process.env.GITHUB_TOKEN), valid(url.searchParams.get("repo"))));
         }
         if (req.method !== "POST" || req.headers["x-vibeguard"] !== "1") return sendJson(res, 403, { error: "Missing header" });
         if (req.headers.origin && req.headers.origin !== `http://${host}`) return sendJson(res, 403, { error: "Bad origin" });

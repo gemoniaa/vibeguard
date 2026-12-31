@@ -1,15 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acceptFix, undoFix, fixStatus, setProtection, needsPerson } from "../src/protect.js";
+import { acceptFix, undoFix, fixStatus, watchFix, setProtection, needsPerson } from "../src/protect.js";
 import { chainGenerate, restAll, buildChain } from "../src/chain.js";
 import { checkConnections, surface, notesFor } from "../src/map.js";
 
 const repo = "me/app";
-function fake({ state = "success", changed = "new" } = {}) {
+function fake({ state = "success", changed = "new", installed = false, created = "2026-01-01" } = {}) {
   const calls = [];
-  const pr = { number: 3, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
+  const pr = { number: 3, created_at: created, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
   const request = async (route, p) => {
     calls.push([route, p]);
+    if (installed && route.endsWith("/contents/{path}")) return { data: { sha: "w" } };
     const gone = () => { throw Object.assign(new Error("Not Found"), { status: 404 }); };
     const data = {
       "GET /repos/{owner}/{repo}/pulls": p.state === "open" ? [pr] : [pr],
@@ -41,6 +42,17 @@ test("only a fix that passed its test is merged", async () => {
   }
   await assert.rejects(acceptFix(fake().octokit, repo, { number: 3, sha: "other" }));
   assert.equal((await fixStatus(fake({ state: null }).octokit, repo)).pending.check, "unchecked");
+});
+
+test("a waiting fix that was never tested gets its test started once", async () => {
+  const old = fake({ state: null, installed: true });
+  await watchFix(old.octokit, repo);
+  assert.deepEqual(old.did("PATCH /repos/{owner}/{repo}/pulls").map(([, p]) => p.state), ["closed", "open"]);
+  assert.equal(old.did("POST /repos/{owner}/{repo}/statuses").length, 1);
+  for (const f of [fake({ state: "pending", installed: true }), fake({ state: null }), fake({ state: null, installed: true, created: new Date().toISOString() })]) {
+    await watchFix(f.octokit, repo);
+    assert.equal(f.did("PATCH").length + f.did("POST").length, 0);
+  }
 });
 
 test("undo restores the old file and refuses if it changed since", async () => {

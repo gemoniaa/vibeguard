@@ -31,7 +31,9 @@ export async function fixStatus(octokit, repository) {
     const files = (await call("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { pull_number: open.number, per_page: 100 }));
     const state = (await call("GET /repos/{owner}/{repo}/commits/{ref}/status", { ref: open.head.sha })).statuses.find((s) => s.context === CHECK)?.state;
     const check = { success: "passed", failure: "failed", error: "unchecked", pending: "waiting" }[state] || (installed ? "waiting" : "unchecked");
-    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, warning: needsPerson(files.map((f) => f.filename)),
+    // protection is on but nothing ever tested this fix (it is older than the protection, or the run never started)
+    const untried = installed && !state && Date.now() - Date.parse(open.created_at) > UNTRIED_AFTER;
+    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, untried, warning: needsPerson(files.map((f) => f.filename)),
       files: files.map((f) => ({ name: f.filename, patch: (f.patch || "").slice(0, 4000) })) };
   }
   const merged = (await call("GET /repos/{owner}/{repo}/pulls", { state: "closed", sort: "updated", direction: "desc", per_page: 30 }))
@@ -42,6 +44,27 @@ export async function fixStatus(octokit, repository) {
     if (!recent.some((c) => c.commit.message.includes(`Undo VibeGuard fix #${merged.number} `))) last = { number: merged.number, url: merged.html_url, when: merged.merged_at };
   }
   return { pending, last, installed, auto };
+}
+
+const UNTRIED_AFTER = 10 * 60000;
+
+/** What the screen asks for: the status, and a test is started for a waiting fix that never had one. */
+export async function watchFix(octokit, repository) {
+  const status = await fixStatus(octokit, repository);
+  if (!status.pending?.untried) return status;
+  const call = api(octokit, repository);
+  const { number, sha } = status.pending;
+  const pull = (state) => call("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number, state });
+  try {
+    // marked first, so it is started only once
+    await call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha, state: "pending", context: CHECK, description: "Test started by VibeGuard" });
+    await pull("closed");
+    // GitHub runs the test when a pull request is opened again
+    await pull("open").catch(() => pull("open"));
+  } catch (e) {
+    console.error(`VibeGuard could not start the test: ${e.message}`);
+  }
+  return status;
 }
 
 /** Merges only the exact version that was checked. A fix that has not passed its test is never merged. */

@@ -891,7 +891,7 @@ function calm() {
     const extra = /database/.test(status) ? " It changes your database file." : "";
     put($("guard-status"), left ? `A fix is waiting. VibeGuard is still testing it. The button opens only if the test passes.${extra}`
       : testing ? `A fix is waiting. VibeGuard is still testing it, longer than usual. The button stays locked until it passes. You can use the prompt instead.${extra}`
-      : untested ? `A fix is waiting. It could not be tested, so it stays locked. Use the prompt instead.${extra}`
+      : untested ? `A fix is waiting. It could not be tested, so it stays locked.${$("activate").hidden ? " Use the prompt instead." : " To have it tested, turn on Always protect for this project."}${extra}`
       : `A fix is waiting. It passed its test and is ready to add to your project.${extra} Add it, then open your app and try it.`);
     put(accept, left ? `Testing your fix, about ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`
       : testing ? "Still testing, please wait" : untested ? "Locked: not tested" : "Add the fix to my project");
