@@ -510,7 +510,7 @@ const server = http.createServer(async (req, res) => {
       }).then((r) => r.status === 204, () => false);
       return sendJson(res, 200, { starred });
     }
-    const guard = ["/api/keys", "/api/protected", "/api/fixes", "/api/accept", "/api/undo", "/api/protect", "/api/cancel", "/api/retest"].includes(url.pathname);
+    const guard = ["/api/keys", "/api/protected", "/api/fixes", "/api/accept", "/api/undo", "/api/protect", "/api/finish"].includes(url.pathname);
     if (guard) {
       try {
         const keyState = () => Object.fromEntries(KEY_NAMES.map((n) => [n, hasKey(n)]));
@@ -530,8 +530,7 @@ const server = http.createServer(async (req, res) => {
         const repo = valid(body.repo), octokit = await protect.client(process.env.GITHUB_TOKEN);
         if (url.pathname === "/api/accept") await protect.acceptFix(octokit, repo, { number: Number(body.number), sha: String(body.sha), untested: body.untested === true });
         if (url.pathname === "/api/undo") await protect.undoFix(octokit, repo, Number(body.number));
-        if (url.pathname === "/api/cancel") await protect.cancelFix(octokit, repo, Number(body.number));
-        if (url.pathname === "/api/retest") await protect.retestFix(octokit, repo, Number(body.number));
+        if (url.pathname === "/api/finish") return sendJson(res, 200, await protect.finishFix(octokit, repo, Number(body.number), { deploy: body.deploy === true, stop: body.stop === true }));
         if (url.pathname === "/api/protect") {
           const keys = Object.fromEntries(KEY_NAMES.filter((n) => hasKey(n)).map((n) => [n, process.env[n]]));
           await protect.setProtection(octokit, repo, { on: body.on === true, auto: body.auto === true, keys });

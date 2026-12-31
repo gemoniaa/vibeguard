@@ -81,30 +81,57 @@ export async function watchFix(octokit, repository) {
   return status;
 }
 
-async function waiting(octokit, repository, number) {
-  const status = await fixStatus(octokit, repository);
-  if (status.pending?.number !== number) throw new Error("That fix is not waiting any more. Press Check again.");
-  return status;
-}
 const setPull = (call, number, state) => call("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number, state });
+export const TEST_WORKFLOW = ".github/workflows/vibeguard-test.yml";
 
-/** The person does not want this fix. Nothing in their code changes. */
-export async function cancelFix(octokit, repository, number) {
-  await waiting(octokit, repository, number);
-  await setPull(api(octokit, repository), number, "closed");
+/** A project needs one workflow that can test a fix. Always protect has its own; otherwise the small test file is added. */
+async function ensureTest(call) {
+  for (const file of [WORKFLOW, TEST_WORKFLOW]) {
+    if (await call("GET /repos/{owner}/{repo}/contents/{path}", { path: file }).catch(missing)) return;
+  }
+  const content = fs.readFileSync(path.join(here, "../templates/ci/vibeguard-test.yml"));
+  try {
+    await call("PUT /repos/{owner}/{repo}/contents/{path}", { path: TEST_WORKFLOW, message: "Add VibeGuard test [vibeguard undo]", content: content.toString("base64") });
+  } catch (e) {
+    if (e.status === 403 || e.status === 404) throw new Error("GitHub did not allow it. Disconnect GitHub in Settings, connect again, then press Fix my app.");
+    throw e;
+  }
 }
 
-export async function retestFix(octokit, repository, number) {
-  const { pending, installed } = await waiting(octokit, repository, number);
-  if (!installed) throw new Error("Turn on Always protect for this project first. It runs the test.");
+/**
+ * Carries one fix to the end. Asked again and again while it is "testing", then "ready".
+ * It is added only when its test passed and the person pressed Fix (deploy). A fix that cannot be used is closed, so nothing is left waiting.
+ */
+export async function finishFix(octokit, repository, number, { deploy = false, stop = false } = {}) {
   const call = api(octokit, repository);
-  if ((await call("GET /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number })).mergeable === false) {
-    await setPull(call, number, "closed");
-    throw new Error("Your code changed since this fix was made, so it was closed. Press Check again.");
+  const pr = await call("GET /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number });
+  if (!ours(pr, repository)) throw new Error("That is not a VibeGuard fix.");
+  if (pr.merged_at) return { state: "added" };
+  if (pr.state === "closed") return { state: "gone" };
+  const sha = pr.head.sha;
+  const close = async (state) => { await setPull(call, number, "closed"); return { state }; };
+  if (stop) return close("stopped");
+  if (pr.mergeable === false) return close("outdated");
+  const mark = (await call("GET /repos/{owner}/{repo}/commits/{ref}/status", { ref: sha })).statuses.find((s) => s.context === CHECK);
+  if (mark?.state === "success") {
+    const files = await call("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { pull_number: number, per_page: 100 });
+    // "database": the screen says that Undo cannot take that part back
+    if (!deploy) return { state: "ready", database: !!needsPerson(files.map((f) => f.filename)) };
+    await call("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", { pull_number: number, sha, merge_method: "squash" });
+    return { state: "added" };
   }
-  await call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha: pending.sha, state: "pending", context: CHECK, description: "Test started by VibeGuard" });
+  if (mark?.state === "failure") return close("failed");
+  if (mark?.state === "error") return close("untestable");
+  if (mark) {
+    if (Date.now() - Date.parse(mark.updated_at) > NO_ANSWER_AFTER) return close("untestable");
+    return { state: "testing", since: mark.updated_at };
+  }
+  await ensureTest(call);
+  await call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha, state: "pending", context: CHECK, description: "Test started by VibeGuard" });
+  // GitHub runs the test when a pull request is opened again
   await setPull(call, number, "closed");
   await setPull(call, number, "open").catch(() => setPull(call, number, "open"));
+  return { state: "testing", since: new Date().toISOString() };
 }
 
 /** Merges only the exact version that was checked. A fix that has not passed its test is never merged. */

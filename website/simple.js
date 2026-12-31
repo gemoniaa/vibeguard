@@ -38,7 +38,6 @@ function show(id) {
   if (id === "results" && activity.childElementCount) { activityBox.open = false; details.append(activityBox); }
   if (id === "working") $("guard").hidden = true;
   else if (id === "start" && $("repo").value) showGuard($("repo").value);
-  else if (id === "results") showGuard(target?.mode === "repo" ? target.repo : "");
 }
 function fail(message) {
   const raw = String(message ?? "").trim();
@@ -180,12 +179,11 @@ async function renderList(findings) {
 
 // ---------- what "Fix my app" cannot do goes into one prompt ----------
 let shown = null; // the check on screen: { report, left, fixed, done }
-let everything = false; // the waiting fix cannot be used, so the prompt covers all problems
 const toolSelect = el("select", { ariaLabel: "Your AI tool", onchange: (e) => (assistant = e.target.value) });
 const toolPick = el("div", { hidden: true }, el("p", { textContent: "Which AI tool do you use?" }), toolSelect);
 const masterButton = el("button", { className: "big", type: "button", textContent: "Copy one prompt for the rest", hidden: true,
   onclick: async () => {
-    const text = master(found, { left: everything ? found : shown.left, coverage: shown.report.coverage, fixed: everything ? 0 : shown.fixed, tool: toolSelect.selectedOptions[0]?.textContent });
+    const text = master(found, { left: shown.left, coverage: shown.report.coverage, fixed: shown.fixed, tool: toolSelect.selectedOptions[0]?.textContent });
     try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
   } });
 $("fix").after(toolPick, masterButton);
@@ -281,14 +279,16 @@ async function showDone(done) {
   showScore([["passed", waiting ? "Ready, not added yet" : "Fixed by VibeGuard", found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
   score.querySelector("b").textContent = fixed;
   $("fix").hidden = true;
-  fixNote.textContent = waiting ? "First add the fix below. Then copy one prompt for everything else." : "Now copy one prompt for everything else.";
+  fixNote.textContent = waiting ? "" : "Now copy one prompt for everything else.";
   toolPick.hidden = masterButton.hidden = !rest.length;
   await renderList(left);
   calm();
 }
 
-async function check(next) {
+async function check(next, andFix = true) {
   target = next;
+  stopFollowing();
+  remember(null);
   forgetScreen();
   fail(""); show("working");
   startProgress("Checking your app", "Getting started");
@@ -304,11 +304,13 @@ async function check(next) {
     await finishProgress();
     await render(report);
     show("results");
-    keepScreen();
+    await keepScreen();
+    // the fix is made and tested right away; the person only decides whether to add it
+    if (andFix && target.mode === "repo" && autoFixable(found, report.stack?.detected).length) await prepare();
   } catch (e) { stopCheck.hidden = true; show("start"); fail(stop.signal.aborted ? "" : e.message); }
 }
 // a check only reads, so it can be stopped at any time
-const stopCheck = el("button", { className: "small", type: "button", textContent: "Cancel", hidden: true });
+const stopCheck = el("button", { className: "small", type: "button", textContent: "Stop", hidden: true });
 $("working").append(stopCheck);
 
 // Shown only when a free limit ran out. It opens the key boxes in AI setup.
@@ -576,33 +578,164 @@ async function showWatch() {
 }
 window.vibeguard?.onOpenFolder?.((folder) => check({ mode: "folder", folder }));
 
-async function fix() {
-  if (target.mode === "folder") return fixFolderNow();
-  undoButton.hidden = true;
-  const repo = target.mode === "repo";
-  if (repo && !confirm("VibeGuard will open a pull request on your GitHub project. Your code does not change until you accept it. Continue?")) return;
-  fail(""); show("working");
-  startProgress("Fixing your app", "Getting started. Keep this window open.");
-  let patch = null, pr = "", passed = null, result = null;
+// ---------- scan, prepare and test the fix, then "Fix my app" adds it ----------
+const FOLLOW = "vg-follow";
+const followLine = el("p", { className: "lead", role: "status", hidden: true });
+const followBar = el("progress", { max: 180, hidden: true, ariaLabel: "Testing your fix", style: "width:100%;max-width:460px" });
+const stopButton = el("button", { className: "small", type: "button", textContent: "Stop", hidden: true });
+const undoFixButton = el("button", { className: "small", type: "button", textContent: "Undo this fix", hidden: true });
+$("fix").before(followLine, followBar);
+$("fix").after(stopButton);
+$("again").before(undoFixButton);
+let following = 0, ready = null; // ready: the tested fix that "Fix my app" will add
+const stopFollowing = () => { following++; ready = null; followLine.hidden = followBar.hidden = stopButton.hidden = undoFixButton.hidden = true; $("fix").textContent = "Fix my app"; };
+const remember = (job) => { try { job ? localStorage.setItem(FOLLOW, JSON.stringify(job)) : localStorage.removeItem(FOLLOW); } catch { /* only a reload forgets it */ } };
+const remembered = () => { try { return JSON.parse(localStorage.getItem(FOLLOW)); } catch { return null; } };
+const ask = async (job, more) => (await call("/api/finish", { repo: job.repo, number: job.number, ...more })).json();
+const ENDS = {
+  failed: "Your app did not work with the fix, so nothing was changed.",
+  untestable: "The fix could not be tested, so nothing was changed.",
+  outdated: "Your code changed in the meantime, so nothing was changed.",
+  gone: "The fix was closed, so nothing was changed.",
+  stopped: "Stopped. Nothing was changed.",
+};
+
+/** Nothing was added: say why, and offer to start again. */
+async function ended(why) {
+  stopFollowing();
+  remember(null);
+  await showDone({ fixed: 0, left: found, detail: why });
+  $("verdict").textContent = "Nothing was changed";
+  $("fix").textContent = "Start again";
+  $("fix").hidden = false; $("fix").disabled = false;
+  calm();
+}
+
+/** While the test runs the button stays shut; it opens when the test has passed. */
+async function follow(job) {
+  stopFollowing();
+  const mine = following;
+  remember(job);
+  $("fix").hidden = false; $("fix").disabled = true;
+  fixNote.textContent = "Fix my app opens when the test passes.";
+  stopButton.hidden = false;
+  stopButton.onclick = async () => {
+    stopButton.disabled = true;
+    try { await ask(job, { stop: true }); await ended(ENDS.stopped); } catch (e) { fail(e.message); }
+    stopButton.disabled = false;
+  };
+  calm();
+  let misses = 0, since = 0, answer = { state: "testing" };
+  while (answer.state === "testing" && mine === following) {
+    try { answer = await ask(job); misses = 0; }
+    catch (e) { if (++misses > 4) { followLine.hidden = followBar.hidden = true; return fail(e.message); } }
+    if (mine !== following || answer.state !== "testing") break;
+    since = Date.parse(answer.since) || since || Date.now();
+    for (let i = 0; i < 8 && mine === following; i++) {
+      const gone = Math.max(0, Math.round((Date.now() - since) / 1000));
+      followLine.textContent = `Testing your fix ${Math.floor(gone / 60)}:${String(gone % 60).padStart(2, "0")} (usually about 3 minutes)`;
+      followBar.value = Math.min(gone, 180);
+      followLine.hidden = followBar.hidden = false;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  if (mine !== following) return;
+  followBar.hidden = stopButton.hidden = true;
+  if (answer.state === "added") return added(job);
+  if (answer.state !== "ready") return ended(`${ENDS[answer.state] || ENDS.gone} Use the prompt below.`);
+  ready = { ...job, database: answer.database };
+  followLine.textContent = "Tested and ready."; followLine.hidden = false;
+  fixNote.textContent = answer.database ? "Press Fix my app to add it. It also edits your database file, which Undo cannot take back." : "Press Fix my app to add it to your project.";
+  $("fix").disabled = false;
+  calm();
+}
+
+async function added(job) {
+  stopFollowing();
+  remember(null);
+  await showDone({ fixed: job.fixed, left: job.left, detail: "Tested and added to your project." });
+  undoFixButton.hidden = false;
+  undoFixButton.onclick = async () => {
+    if (!confirm("Put your code back to how it was before this fix?")) return;
+    try { await call("/api/undo", { repo: job.repo, number: job.number }); toast("Your code is back."); await check(target, false); }
+    catch (e) { fail(e.message); }
+  };
+  keepScreen();
+}
+
+async function deploy() {
+  const job = ready;
+  if (!confirm(`Add the tested fix to your project? Your live site may update.${job.database ? " It edits your database file, which Undo cannot take back." : ""}`)) return;
+  $("fix").disabled = true;
   try {
-    await job("/api/patch", { ...target, appDir: ".", openPr: repo, agent: $("agent").value, model: chosen }, (ev) => {
-      if (ev.type === "patch-report") patch = ev.report;
-      if (ev.type === "gate-result") passed = ev.passed;
+    const answer = await ask(job, { deploy: true });
+    if (answer.state === "added") return await added(job);
+    await ended(`${ENDS[answer.state] || ENDS.gone} Use the prompt below.`);
+  } catch (e) { $("fix").disabled = false; fail(e.message); }
+}
+
+/** Makes the fix on GitHub (or picks up the one already made) and follows its test. */
+async function prepare() {
+  stopFollowing();
+  const repo = target.repo, left = shown.left, fixed = found.length - left.length;
+  const agreed = `vg-prepare:${repo}`;
+  if (!localStorage.getItem(agreed)) {
+    if (!confirm("VibeGuard will now prepare and test the fix on GitHub. It adds a small test file to your project. Your app's code changes only when you press Fix my app. Continue?")) {
+      $("fix").textContent = "Start again";
+      return;
+    }
+    localStorage.setItem(agreed, "1");
+  }
+  fail("");
+  try {
+    const { pending } = await (await fetch(`/api/fixes?repo=${encodeURIComponent(repo)}`)).json();
+    if (pending) return follow({ repo, number: pending.number, fixed, left });
+  } catch { /* GitHub did not answer: the fix below says so if it still does not */ }
+  const stop = new AbortController();
+  show("working");
+  startProgress("Preparing your fix", "Getting started. Keep this window open.");
+  stopCheck.hidden = false;
+  stopCheck.onclick = () => stop.abort();
+  let pr = "", result = null;
+  try {
+    await job("/api/patch", { ...target, appDir: ".", openPr: true, agent: $("agent").value, model: chosen }, (ev) => {
       if (ev.type === "pr") pr = ev.url;
       if (ev.type === "fix-result") result = ev;
+    }, stop.signal);
+    if (!result) throw new Error("The fix did not finish. Please try again.");
+    stopCheck.hidden = true;
+    await finishProgress();
+    show("results");
+    const number = Number(pr.split("/pull/")[1]);
+    if (number) return follow({ repo, number, fixed: result.fixed, left: result.left });
+    await ended("VibeGuard could not prepare a safe change. Use the prompt below.");
+    moreUsage.hidden = !result.limit;
+  } catch (e) {
+    stopCheck.hidden = true;
+    show("results");
+    await ended(stop.signal.aborted ? ENDS.stopped : "The fix could not be prepared.");
+    if (!stop.signal.aborted) fail(e.message);
+  }
+}
+
+async function fix() {
+  if (target.mode === "folder") return fixFolderNow();
+  if (target.mode === "repo") return ready ? deploy() : prepare();
+  undoButton.hidden = true;
+  fail(""); show("working");
+  startProgress("Fixing your app", "Getting started. Keep this window open.");
+  let patch = null, passed = null;
+  try {
+    await job("/api/patch", { ...target, appDir: ".", openPr: false, agent: $("agent").value, model: chosen }, (ev) => {
+      if (ev.type === "patch-report") patch = ev.report;
+      if (ev.type === "gate-result") passed = ev.passed;
     });
-    if (repo ? result : passed !== false && patch) await finishProgress();
-    if (repo) {
-      if (!result) throw new Error("The fix did not finish. Please try again.");
-      await showDone({ fixed: result.fixed, left: result.left, limit: result.limit,
-        waiting: !!pr, detail: pr ? "Your app has not changed yet. Press Add the fix to my project below, then Check again." : "No code was changed. Use the prompt below." });
-    } else {
-      if (!patch || passed === false) throw new Error("The fix did not pass its safety tests, so it was not accepted.");
-      // two problems can read the same: take only as many as are still there
-      const still = [...patch.remaining];
-      const left = found.filter((f) => { const i = still.indexOf(`${f.rule}|${f.file}|${f.title}`); if (i < 0) return false; still.splice(i, 1); return true; });
-      await showDone({ fixed: found.length - left.length, detail: "Fixed in a safe copy of the sample app.", left });
-    }
+    if (passed !== false && patch) await finishProgress();
+    if (!patch || passed === false) throw new Error("The fix did not pass its safety tests, so it was not accepted.");
+    // two problems can read the same: take only as many as are still there
+    const still = [...patch.remaining];
+    const left = found.filter((f) => { const i = still.indexOf(`${f.rule}|${f.file}|${f.title}`); if (i < 0) return false; still.splice(i, 1); return true; });
+    await showDone({ fixed: found.length - left.length, detail: "Fixed in a safe copy of the sample app.", left });
     keepScreen();
     show("results");
   } catch (e) { show("results"); fail(e.message); }
@@ -850,116 +983,16 @@ const details = el("details", { className: "item" }, el("summary", { textContent
 details.append($("list"), $("checked"), $("report"));
 $("results").append(details);
 
-// how long the test usually takes; the start is remembered so a reload does not restart the clock
-const TEST_SECONDS = 180;
-const testKey = () => `vg-test-start:${target?.repo || $("repo").value}`;
-const testBar = el("progress", { max: TEST_SECONDS, value: 0, hidden: true, ariaLabel: "Testing the fix", style: "width:100%;max-width:460px" });
-const testClock = el("p", { className: "where", hidden: true });
-const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const guardRepo = () => ($("guard").closest("#results") && target?.repo) || $("repo").value;
-let ticking = 0;
-function secondsGone() {
-  let start = 0;
-  try { start = Number(localStorage.getItem(testKey())); } catch { /* the clock starts again */ }
-  if (!start) {
-    start = Date.now();
-    try { localStorage.setItem(testKey(), start); } catch { /* only a reload restarts it */ }
-  }
-  return Math.max(0, Math.floor((Date.now() - start) / 1000));
-}
-async function fixOnScreen() {
-  const res = await fetch(`/api/fixes?repo=${encodeURIComponent(guardRepo())}`);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  return data.pending;
-}
-// the clock shows when GitHub really started, also after a reload or on another device
-const syncClock = () => fixOnScreen().then((fix) => {
-  const since = Date.parse(fix?.since);
-  if (since) { localStorage.setItem(testKey(), since); calm(); }
-}).catch(() => {});
-
-/** Cancel or retry the waiting fix, then show the screen as it now is. */
-async function onFix(button, path, question, done) {
-  if (question && !confirm(question)) return;
-  button.disabled = true;
-  try {
-    const fix = await fixOnScreen();
-    if (!fix) throw new Error("That fix is not waiting any more. Press Check again.");
-    await call(path, { repo: guardRepo(), number: fix.number });
-    try { localStorage.removeItem(testKey()); } catch { /* old clock kept */ }
-    toast(done);
-    if (!$("results").hidden && target?.mode === "repo") await check(target);
-    else await showGuard(guardRepo());
-  } catch (e) { fail(e.message); }
-  button.disabled = false;
-}
-const retestButton = el("button", { className: "small", type: "button", textContent: "Run test again", hidden: true,
-  onclick: () => onFix(retestButton, "/api/retest", "", "The test is starting again.") });
-const cancelButton = el("button", { className: "small", type: "button", textContent: "Cancel this fix", hidden: true,
-  onclick: () => onFix(cancelButton, "/api/cancel", "Cancel this fix? Your code stays as it is.", "Fix cancelled. Your code did not change.") });
-$("guard-status").after(testClock, testBar, el("p", { className: "actions" }, retestButton, cancelButton));
-
-// a fix that is waiting comes first, in plain words. It can be added only after it passed its test.
-let tidying = false;
-const RUNNING = /Testing the fix now|still testing/, NO_TEST = /could not be tested/, FAILED = /Do not use this fix/;
-const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+// the one screen has one button; the waiting-fix card belongs to the Always protect page only
 function calm() {
-  if (tidying) return;
-  tidying = true;
-  const card = $("results").querySelector(".summary"), box = $("guard"), accept = $("accept");
-  if (box.parentElement === $("view-home") || (box.parentElement === $("results") && box.previousElementSibling !== card)) card.after(box);
-  const status = $("guard-status").textContent;
-  const waiting = status.startsWith("A fix is waiting");
-  const testing = waiting && RUNNING.test(status);
-  const gone = testing ? secondsGone() : 0;
-  const left = testing ? Math.max(0, TEST_SECONDS - gone) : 0;
-  // that test is over, so the next one gets its own clock
-  if (/No fix is waiting|could not be tested|Do not use this fix|Tested:|passed its test/.test(status)) try { localStorage.removeItem(testKey()); } catch { /* old clock kept */ }
-  const untested = waiting && NO_TEST.test(status);
-  // no test result is coming soon: the prompt then has to cover everything, so nobody is stuck
-  const stuck = untested || (waiting && FAILED.test(status)) || (testing && !left);
-  testBar.hidden = testClock.hidden = !testing;
-  cancelButton.hidden = !waiting;
-  retestButton.hidden = !(waiting && $("activate").hidden && (untested || (testing && !left)));
-  if (testing) {
-    testBar.value = Math.min(gone, TEST_SECONDS);
-    put(testClock, `Testing for ${clock(gone)}. It usually takes about ${clock(TEST_SECONDS)}.`);
-    if (accept.hidden) accept.hidden = false;
-    if (!ticking) { ticking = setInterval(calm, 1000); syncClock(); }
-  } else {
-    clearInterval(ticking); ticking = 0;
-  }
-  const locked = testing || untested;
-  if (locked) { accept.disabled = true; accept.dataset.locked = "1"; }
-  else if (accept.dataset.locked) { accept.disabled = false; delete accept.dataset.locked; }
-  const shut = waiting && !accept.hidden;
-  if (shut) {
-    const extra = /database/.test(status) ? " It changes your database file." : "";
-    put($("guard-status"), left ? `A fix is waiting. VibeGuard is still testing it. The button opens only if the test passes.${extra}`
-      : testing ? `A fix is waiting. VibeGuard is still testing it, longer than usual. The button stays locked until it passes. You can use the prompt instead.${extra}`
-      : untested ? `A fix is waiting. It could not be tested, so it stays locked.${$("activate").hidden ? " Use the prompt instead." : " To have it tested, turn on Always protect for this project."}${extra}`
-      : `A fix is waiting. It passed its test and is ready to add to your project.${extra} Add it, then open your app and try it.`);
-    put(accept, left ? "Locked until the test passes"
-      : testing ? "Still testing, please wait" : untested ? "Locked: not tested" : "Add the fix to my project");
-    $("undo").hidden = true;
-  }
-  // the button stays visible; while a fix is waiting it says why it cannot be pressed
-  const fixable = !$("fix").hidden;
-  if (fixable && $("fix").disabled !== shut) $("fix").disabled = shut;
-  const wait = "A fix is already waiting below. Add it first, then press Check again.";
-  const instead = "The waiting fix has no passed test. Copy the prompt and your AI tool will fix everything.";
-  if (stuck) put(fixNote, instead);
-  else if (shut) { if (fixable) put(fixNote, wait); }
-  else if (fixNote.textContent === wait || fixNote.textContent === instead) put(fixNote, "Press Fix. Then copy one prompt for everything else.");
-  everything = stuck;
-  put(masterButton, stuck ? "Copy one prompt for everything" : "Copy one prompt for the rest");
-  if (stuck) toolPick.hidden = masterButton.hidden = false;
-  // only one big button at a time: Fix or Add the fix comes first, the prompt is the lighter one
-  masterButton.className = !stuck && (fixable || shut || shown?.done?.waiting) ? "big soft" : "big";
+  if ($("accept").textContent === "Accept without testing") $("accept").hidden = true;
+  masterButton.className = $("fix").hidden ? "big" : "big soft";
+  if (masterButton.textContent !== "Copy one prompt for the rest") masterButton.textContent = "Copy one prompt for the rest";
   watcher.takeRecords();
-  tidying = false;
 }
 const watcher = new MutationObserver(() => calm());
 for (const node of [$("guard"), $("view-home")]) watcher.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"], characterData: true });
-restore().catch(() => forgetScreen());
+restore().then(() => {
+  const job = remembered();
+  if (job && target?.repo === job.repo) return follow(job);
+}).catch(() => forgetScreen());

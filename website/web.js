@@ -160,9 +160,10 @@ function saveKey({ name, value }) {
   return savedKeys();
 }
 
-async function patch({ mode, repo }) {
+async function patch({ mode, repo }, signal) {
   leftPrompts = {};
   const res = await realFetch("/api/fix", {
+    signal,
     method: "POST", headers: { ...PUBLIC, authorization: `Bearer ${await account.pass()}` },
     body: JSON.stringify({ mode, repo, device: device(), keys: myKeys() }),
   });
@@ -255,8 +256,7 @@ const ROUTES = {
   "GET /api/fixes": (body, url) => guard("fixes", { repo: url.searchParams.get("repo") }),
   "POST /api/accept": (body) => guard("accept", body),
   "POST /api/undo": (body) => guard("undo", body),
-  "POST /api/cancel": (body) => guard("cancel", body),
-  "POST /api/retest": (body) => guard("retest", body),
+  "POST /api/finish": (body) => guard("finish", body),
   "POST /api/protect": (body) => guard("protect", { ...body, keys: myKeys() }),
 };
 

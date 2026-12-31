@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acceptFix, undoFix, fixStatus, watchFix, cancelFix, retestFix, setProtection, needsPerson } from "../src/protect.js";
+import { acceptFix, undoFix, fixStatus, watchFix, finishFix, setProtection, needsPerson } from "../src/protect.js";
 import { chainGenerate, restAll, buildChain } from "../src/chain.js";
 import { checkConnections, surface, notesFor } from "../src/map.js";
 
 const repo = "me/app";
-function fake({ state = "success", changed = "new", installed = false, created = "2026-01-01", mergeable = true, since = new Date().toISOString() } = {}) {
+function fake({ state = "success", changed = "new", installed = false, created = "2026-01-01", mergeable = true, since = new Date().toISOString(), open = false, file = "a.js" } = {}) {
   const calls = [];
-  const pr = { number: 3, mergeable, created_at: created, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
+  const pr = { number: 3, mergeable, created_at: created, html_url: "u", state: open ? "open" : "closed", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: open ? null : "2026-01-01", merge_commit_sha: "m" };
   const request = async (route, p) => {
     calls.push([route, p]);
     if (installed && route.endsWith("/contents/{path}")) return { data: { sha: "w" } };
@@ -15,7 +15,7 @@ function fake({ state = "success", changed = "new", installed = false, created =
     const data = {
       "GET /repos/{owner}/{repo}/pulls": p.state === "open" ? [pr] : [pr],
       "GET /repos/{owner}/{repo}/pulls/{pull_number}": pr,
-      "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": [{ filename: "a.js" }],
+      "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": [{ filename: file }],
       "GET /repos/{owner}/{repo}/commits/{ref}/status": { statuses: state ? [{ context: "VibeGuard build check", state, updated_at: since }] : [] },
       "GET /repos/{owner}/{repo}/commits": [],
       "GET /repos/{owner}/{repo}/commits/{ref}": { parents: [{ sha: "p" }], files: [{ filename: "a.js", status: "modified", sha: "new" }] },
@@ -64,16 +64,31 @@ test("a fix that no longer fits the code is put away, and a silent test is not w
   assert.equal(silent.did("PATCH").length, 0);
 });
 
-test("the person can cancel a waiting fix or run its test again", async () => {
+test("a fix is added only when its test passed and Fix was pressed", async () => {
   const states = (f) => f.did("PATCH /repos/{owner}/{repo}/pulls").map(([, p]) => p.state);
-  const cancel = fake({ state: "pending" });
-  await cancelFix(cancel.octokit, repo, 3);
-  assert.deepEqual(states(cancel), ["closed"]);
-  const again = fake({ state: "pending", installed: true });
-  await retestFix(again.octokit, repo, 3);
-  assert.deepEqual(states(again), ["closed", "open"]);
-  await assert.rejects(cancelFix(fake().octokit, repo, 9));
-  await assert.rejects(retestFix(fake({ state: null }).octokit, repo, 3));
+  const merges = (f) => f.did("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge").length;
+  for (const [state, result] of [["success", "ready"], ["failure", "failed"], ["error", "untestable"], ["pending", "testing"]]) {
+    const f = fake({ state, open: true });
+    assert.equal((await finishFix(f.octokit, repo, 3)).state, result, state);
+    assert.equal(merges(f), 0, state);
+    assert.deepEqual(states(f), ["failed", "untestable"].includes(result) ? ["closed"] : [], state);
+  }
+  for (const state of ["failure", "error", "pending"]) {
+    const f = fake({ state, open: true });
+    await finishFix(f.octokit, repo, 3, { deploy: true });
+    assert.equal(merges(f), 0, state);
+  }
+  const passed = fake({ state: "success", open: true });
+  assert.equal((await finishFix(passed.octokit, repo, 3, { deploy: true })).state, "added");
+  assert.equal(merges(passed), 1);
+  const stopped = fake({ state: "success", open: true });
+  assert.equal((await finishFix(stopped.octokit, repo, 3, { stop: true })).state, "stopped");
+  assert.deepEqual(states(stopped), ["closed"]);
+  assert.equal((await finishFix(fake({ state: "success", open: true, file: "supabase/1.sql" }).octokit, repo, 3)).database, true);
+  const fresh = fake({ state: null, open: true });
+  assert.equal((await finishFix(fresh.octokit, repo, 3)).state, "testing");
+  assert.equal(fresh.did("PUT /repos/{owner}/{repo}/contents/{path}").length, 1);
+  assert.deepEqual(states(fresh), ["closed", "open"]);
 });
 
 test("undo restores the old file and refuses if it changed since", async () => {

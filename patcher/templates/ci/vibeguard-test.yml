@@ -1,0 +1,50 @@
+name: VibeGuard Test
+
+# Tests a VibeGuard fix before it is added: build and test without it, then with it.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs the app's own code: no secrets here and nothing can be written.
+  verify:
+    if: startsWith(github.head_ref, 'vibeguard/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      before: ${{ steps.before.outputs.result }}
+      after: ${{ steps.after.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: before, ref: "${{ github.event.pull_request.base.sha }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: after, ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: gemoniaa/vibeguard, path: tool, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: before
+        run: node tool/patcher/src/build-check.js "before"
+      - id: after
+        run: node tool/patcher/src/build-check.js "after"
+
+  # Records the result. Runs none of the app's code.
+  report:
+    needs: verify
+    if: always() && needs.verify.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ needs.verify.outputs.before }}
+          AFTER: ${{ needs.verify.outputs.after || 'none' }}
+        run: |
+          state=error
+          if [ "$BEFORE" = pass ] && [ "$AFTER" = pass ]; then state=success; fi
+          if [ "$BEFORE" = pass ] && [ "$AFTER" = fail ]; then state=failure; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=$state -f context="VibeGuard build check" -f description="before: $BEFORE, after: $AFTER"
