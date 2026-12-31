@@ -29,11 +29,12 @@ export async function fixStatus(octokit, repository) {
   let pending = null;
   if (open) {
     const files = (await call("GET /repos/{owner}/{repo}/pulls/{pull_number}/files", { pull_number: open.number, per_page: 100 }));
-    const state = (await call("GET /repos/{owner}/{repo}/commits/{ref}/status", { ref: open.head.sha })).statuses.find((s) => s.context === CHECK)?.state;
+    const mark = (await call("GET /repos/{owner}/{repo}/commits/{ref}/status", { ref: open.head.sha })).statuses.find((s) => s.context === CHECK);
+    const state = mark?.state;
     const check = { success: "passed", failure: "failed", error: "unchecked", pending: "waiting" }[state] || (installed ? "waiting" : "unchecked");
     // protection is on but nothing ever tested this fix (it is older than the protection, or the run never started)
     const untried = installed && !state && Date.now() - Date.parse(open.created_at) > UNTRIED_AFTER;
-    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, untried, warning: needsPerson(files.map((f) => f.filename)),
+    pending = { number: open.number, sha: open.head.sha, url: open.html_url, check, untried, since: mark?.updated_at, warning: needsPerson(files.map((f) => f.filename)),
       files: files.map((f) => ({ name: f.filename, patch: (f.patch || "").slice(0, 4000) })) };
   }
   const merged = (await call("GET /repos/{owner}/{repo}/pulls", { state: "closed", sort: "updated", direction: "desc", per_page: 30 }))
@@ -47,22 +48,35 @@ export async function fixStatus(octokit, repository) {
 }
 
 const UNTRIED_AFTER = 10 * 60000;
+const NO_ANSWER_AFTER = 25 * 60000;
 
-/** What the screen asks for: the status, and a test is started for a waiting fix that never had one. */
+/** What the screen asks for: the status, after dealing with a waiting fix that could otherwise wait forever. */
 export async function watchFix(octokit, repository) {
   const status = await fixStatus(octokit, repository);
-  if (!status.pending?.untried) return status;
+  if (!status.pending) return status;
   const call = api(octokit, repository);
-  const { number, sha } = status.pending;
+  const { number, sha, check, since, untried } = status.pending;
   const pull = (state) => call("PATCH /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number, state });
+  const mark = (state, description) => call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha, state, context: CHECK, description });
   try {
+    // the code changed since this fix was written: GitHub can neither test nor merge it, so it is put away
+    if ((await call("GET /repos/{owner}/{repo}/pulls/{pull_number}", { pull_number: number })).mergeable === false) {
+      await pull("closed");
+      return { ...status, pending: null };
+    }
+    // a test that never reported back is not waited for forever
+    if (check === "waiting" && since && Date.now() - Date.parse(since) > NO_ANSWER_AFTER) {
+      await mark("error", "The test did not run");
+      return { ...status, pending: { ...status.pending, check: "unchecked" } };
+    }
+    if (!untried) return status;
     // marked first, so it is started only once
-    await call("POST /repos/{owner}/{repo}/statuses/{sha}", { sha, state: "pending", context: CHECK, description: "Test started by VibeGuard" });
+    await mark("pending", "Test started by VibeGuard");
     await pull("closed");
     // GitHub runs the test when a pull request is opened again
     await pull("open").catch(() => pull("open"));
   } catch (e) {
-    console.error(`VibeGuard could not start the test: ${e.message}`);
+    console.error(`VibeGuard could not look after the waiting fix: ${e.message}`);
   }
   return status;
 }

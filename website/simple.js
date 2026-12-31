@@ -872,6 +872,8 @@ function calm() {
   const waiting = status.startsWith("A fix is waiting");
   const testing = waiting && RUNNING.test(status);
   const left = testing ? secondsLeft() : 0;
+  // that test is over, so the next one gets its own clock
+  if (/No fix is waiting|could not be tested|Do not use this fix|Tested:|passed its test/.test(status)) try { localStorage.removeItem(testKey()); } catch { /* old clock kept */ }
   const untested = waiting && NO_TEST.test(status);
   // no test result is coming soon: the prompt then has to cover everything, so nobody is stuck
   const stuck = untested || (waiting && FAILED.test(status)) || (testing && !left);

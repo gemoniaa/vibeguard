@@ -5,9 +5,9 @@ import { chainGenerate, restAll, buildChain } from "../src/chain.js";
 import { checkConnections, surface, notesFor } from "../src/map.js";
 
 const repo = "me/app";
-function fake({ state = "success", changed = "new", installed = false, created = "2026-01-01" } = {}) {
+function fake({ state = "success", changed = "new", installed = false, created = "2026-01-01", mergeable = true, since = new Date().toISOString() } = {}) {
   const calls = [];
-  const pr = { number: 3, created_at: created, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
+  const pr = { number: 3, mergeable, created_at: created, html_url: "u", head: { ref: "vibeguard/x", sha: "h", repo: { full_name: repo } }, base: { ref: "main" }, merged_at: "2026-01-01", merge_commit_sha: "m" };
   const request = async (route, p) => {
     calls.push([route, p]);
     if (installed && route.endsWith("/contents/{path}")) return { data: { sha: "w" } };
@@ -16,7 +16,7 @@ function fake({ state = "success", changed = "new", installed = false, created =
       "GET /repos/{owner}/{repo}/pulls": p.state === "open" ? [pr] : [pr],
       "GET /repos/{owner}/{repo}/pulls/{pull_number}": pr,
       "GET /repos/{owner}/{repo}/pulls/{pull_number}/files": [{ filename: "a.js" }],
-      "GET /repos/{owner}/{repo}/commits/{ref}/status": { statuses: state ? [{ context: "VibeGuard build check", state }] : [] },
+      "GET /repos/{owner}/{repo}/commits/{ref}/status": { statuses: state ? [{ context: "VibeGuard build check", state, updated_at: since }] : [] },
       "GET /repos/{owner}/{repo}/commits": [],
       "GET /repos/{owner}/{repo}/commits/{ref}": { parents: [{ sha: "p" }], files: [{ filename: "a.js", status: "modified", sha: "new" }] },
       "GET /repos/{owner}/{repo}/git/ref/{ref}": { object: { sha: "h2" } },
@@ -53,6 +53,15 @@ test("a waiting fix that was never tested gets its test started once", async () 
     await watchFix(f.octokit, repo);
     assert.equal(f.did("PATCH").length + f.did("POST").length, 0);
   }
+});
+
+test("a fix that no longer fits the code is put away, and a silent test is not waited for", async () => {
+  const old = fake({ state: "pending", installed: true, mergeable: false });
+  assert.equal((await watchFix(old.octokit, repo)).pending, null);
+  assert.deepEqual(old.did("PATCH /repos/{owner}/{repo}/pulls").map(([, p]) => p.state), ["closed"]);
+  const silent = fake({ state: "pending", installed: true, since: "2026-01-01" });
+  assert.equal((await watchFix(silent.octokit, repo)).pending.check, "unchecked");
+  assert.equal(silent.did("PATCH").length, 0);
 });
 
 test("undo restores the old file and refuses if it changed since", async () => {
