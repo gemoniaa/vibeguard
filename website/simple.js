@@ -103,6 +103,7 @@ function fromEngine(line) {
 }
 
 async function job(path, body, on, signal) {
+  if (path === "/api/fix") try { localStorage.removeItem(`vg-test-start:${body.repo}`); } catch { /* old clock kept */ }
   aiNow.textContent = "";
   activity.replaceChildren();
   $("working-step").parentElement.append(activityBox);
@@ -841,6 +842,22 @@ const details = el("details", { className: "item" }, el("summary", { textContent
 details.append($("list"), $("checked"), $("report"));
 $("results").append(details);
 
+// how long the test usually takes; the start is remembered so a reload does not restart the clock
+const TEST_SECONDS = 180;
+const testKey = () => `vg-test-start:${target?.repo || $("repo").value}`;
+const testBar = el("progress", { max: TEST_SECONDS, value: 0, hidden: true, ariaLabel: "Testing the fix", style: "width:100%;max-width:460px" });
+$("guard-status").after(testBar);
+let ticking = 0;
+function secondsLeft() {
+  let start = 0;
+  try { start = Number(localStorage.getItem(testKey())); } catch { /* the clock starts again */ }
+  if (!start || Date.now() - start > 30 * 60000) {
+    start = Date.now();
+    try { localStorage.setItem(testKey(), start); } catch { /* only a reload restarts it */ }
+  }
+  return Math.max(0, TEST_SECONDS - Math.floor((Date.now() - start) / 1000));
+}
+
 // a fix that is waiting comes first, in plain words
 let tidying = false;
 function calm() {
@@ -849,11 +866,31 @@ function calm() {
   const card = $("results").querySelector(".summary"), box = $("guard");
   if (box.parentElement === $("view-home") || (box.parentElement === $("results") && box.previousElementSibling !== card)) card.after(box);
   const waiting = $("guard-status").textContent.startsWith("A fix is waiting");
+  const testing = waiting && /Testing the fix now|still testing/.test($("guard-status").textContent);
+  const left = testing ? secondsLeft() : 0;
+  testBar.hidden = !testing || !left;
+  if (testing) {
+    testBar.value = TEST_SECONDS - left;
+    const accept = $("accept");
+    if (accept.hidden) accept.hidden = false;
+    // shut while the test runs; if it takes far longer than usual the person may still add it
+    if (left) { accept.disabled = true; accept.dataset.timing = "1"; }
+    ticking ||= setInterval(calm, 1000);
+  } else {
+    clearInterval(ticking); ticking = 0;
+  }
+  if (!left && $("accept").dataset.timing) { $("accept").disabled = false; delete $("accept").dataset.timing; }
   const ready = waiting && !$("accept").hidden;
   if (ready) {
     const database = /database/.test($("guard-status").textContent);
-    $("guard-status").textContent = `A fix is waiting. It is ready to add to your project${database ? " and it changes your database file" : ""}. Add it, then open your app and try it.`;
-    if ($("accept").textContent !== "Add the fix to my project") $("accept").textContent = "Add the fix to my project";
+    const extra = database ? " It changes your database file." : "";
+    const words = !testing ? `A fix is waiting. It is ready to add to your project.${extra} Add it, then open your app and try it.`
+      : left ? `A fix is waiting. VibeGuard is still testing it. The button opens when the test ends.${extra}`
+      : `A fix is waiting. VibeGuard is still testing it, longer than usual. Wait a little, or add it without the test result.${extra}`;
+    const label = !testing ? "Add the fix to my project"
+      : left ? `Testing your fix, about ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Add without the test result";
+    if ($("guard-status").textContent !== words) $("guard-status").textContent = words;
+    if ($("accept").textContent !== label) $("accept").textContent = label;
     $("undo").hidden = true;
   }
   // the button stays visible; while a fix is waiting it says why it cannot be pressed
@@ -863,7 +900,7 @@ function calm() {
   if (ready && fixNote.textContent !== wait) fixNote.textContent = wait;
   else if (!ready && fixNote.textContent === wait) fixNote.textContent = "Press Fix. Then copy one prompt for everything else.";
   // only one big button at a time: Fix or Add the fix comes first, the prompt is the lighter one
-  masterButton.className = fixable || ready || shown?.done?.waiting ? "small" : "big";
+  masterButton.className = fixable || ready || shown?.done?.waiting ? "big soft" : "big";
   watcher.takeRecords();
   tidying = false;
 }

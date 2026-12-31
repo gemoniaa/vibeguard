@@ -49,7 +49,7 @@ export async function acceptFix(octokit, repository, { number, sha, untested = f
   const { pending } = await fixStatus(octokit, repository);
   if (!pending || pending.number !== number || pending.sha !== sha) throw new Error("The fix changed. Look at it again.");
   if (pending.check === "failed") throw new Error("Not merged: your app fails to build or test with this fix.");
-  if (pending.check === "waiting") throw new Error("Not merged yet: the check is still running. Try again in a few minutes.");
+  if (pending.check === "waiting" && !untested) throw new Error("Not merged yet: the check is still running. Try again in a few minutes.");
   if (pending.check !== "passed" && !untested) throw new Error("Not merged: this fix could not be tested.");
   await api(octokit, repository)("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge", { pull_number: number, sha, merge_method: "squash" });
 }
