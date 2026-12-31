@@ -29,14 +29,16 @@ function fake({ state = "success", changed = "new" } = {}) {
   return { octokit: { request }, calls, did: (start) => calls.filter(([r]) => r.startsWith(start)) };
 }
 
-test("only a checked fix is merged without an explicit choice", async () => {
+test("only a fix that passed its test is merged", async () => {
   for (const [state, ok] of [["success", true], ["failure", false], ["pending", false], ["error", false]]) {
     const f = fake({ state });
     const run = acceptFix(f.octokit, repo, { number: 3, sha: "h" });
     if (ok) await run; else await assert.rejects(run);
     assert.equal(f.did("PUT").length, ok ? 1 : 0, state);
   }
-  await assert.rejects(acceptFix(fake({ state: "failure" }).octokit, repo, { number: 3, sha: "h", untested: true }));
+  for (const state of ["failure", "pending", "error", null]) {
+    await assert.rejects(acceptFix(fake({ state }).octokit, repo, { number: 3, sha: "h", untested: true }), undefined, String(state));
+  }
   await assert.rejects(acceptFix(fake().octokit, repo, { number: 3, sha: "other" }));
   assert.equal((await fixStatus(fake({ state: null }).octokit, repo)).pending.check, "unchecked");
 });

@@ -180,11 +180,12 @@ async function renderList(findings) {
 
 // ---------- what "Fix my app" cannot do goes into one prompt ----------
 let shown = null; // the check on screen: { report, left, fixed, done }
+let everything = false; // the waiting fix cannot be used, so the prompt covers all problems
 const toolSelect = el("select", { ariaLabel: "Your AI tool", onchange: (e) => (assistant = e.target.value) });
 const toolPick = el("div", { hidden: true }, el("p", { textContent: "Which AI tool do you use?" }), toolSelect);
 const masterButton = el("button", { className: "big", type: "button", textContent: "Copy one prompt for the rest", hidden: true,
   onclick: async () => {
-    const text = master(found, { left: shown.left, coverage: shown.report.coverage, fixed: shown.fixed, tool: toolSelect.selectedOptions[0]?.textContent });
+    const text = master(found, { left: everything ? found : shown.left, coverage: shown.report.coverage, fixed: everything ? 0 : shown.fixed, tool: toolSelect.selectedOptions[0]?.textContent });
     try { await navigator.clipboard.writeText(text); toast("Copied. Paste it into your AI tool."); } catch (e) { fail(e.message); }
   } });
 $("fix").after(toolPick, masterButton);
@@ -858,49 +859,57 @@ function secondsLeft() {
   return Math.max(0, TEST_SECONDS - Math.floor((Date.now() - start) / 1000));
 }
 
-// a fix that is waiting comes first, in plain words
+// a fix that is waiting comes first, in plain words. It can be added only after it passed its test.
 let tidying = false;
+const RUNNING = /Testing the fix now|still testing/, NO_TEST = /could not be tested/, FAILED = /Do not use this fix/;
+const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 function calm() {
   if (tidying) return;
   tidying = true;
-  const card = $("results").querySelector(".summary"), box = $("guard");
+  const card = $("results").querySelector(".summary"), box = $("guard"), accept = $("accept");
   if (box.parentElement === $("view-home") || (box.parentElement === $("results") && box.previousElementSibling !== card)) card.after(box);
-  const waiting = $("guard-status").textContent.startsWith("A fix is waiting");
-  const testing = waiting && /Testing the fix now|still testing/.test($("guard-status").textContent);
+  const status = $("guard-status").textContent;
+  const waiting = status.startsWith("A fix is waiting");
+  const testing = waiting && RUNNING.test(status);
   const left = testing ? secondsLeft() : 0;
+  const untested = waiting && NO_TEST.test(status);
+  // no test result is coming soon: the prompt then has to cover everything, so nobody is stuck
+  const stuck = untested || (waiting && FAILED.test(status)) || (testing && !left);
   testBar.hidden = !testing || !left;
   if (testing) {
     testBar.value = TEST_SECONDS - left;
-    const accept = $("accept");
     if (accept.hidden) accept.hidden = false;
-    // shut while the test runs; if it takes far longer than usual the person may still add it
-    if (left) { accept.disabled = true; accept.dataset.timing = "1"; }
     ticking ||= setInterval(calm, 1000);
   } else {
     clearInterval(ticking); ticking = 0;
   }
-  if (!left && $("accept").dataset.timing) { $("accept").disabled = false; delete $("accept").dataset.timing; }
-  const ready = waiting && !$("accept").hidden;
-  if (ready) {
-    const database = /database/.test($("guard-status").textContent);
-    const extra = database ? " It changes your database file." : "";
-    const words = !testing ? `A fix is waiting. It is ready to add to your project.${extra} Add it, then open your app and try it.`
-      : left ? `A fix is waiting. VibeGuard is still testing it. The button opens when the test ends.${extra}`
-      : `A fix is waiting. VibeGuard is still testing it, longer than usual. Wait a little, or add it without the test result.${extra}`;
-    const label = !testing ? "Add the fix to my project"
-      : left ? `Testing your fix, about ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left` : "Add without the test result";
-    if ($("guard-status").textContent !== words) $("guard-status").textContent = words;
-    if ($("accept").textContent !== label) $("accept").textContent = label;
+  const locked = testing || untested;
+  if (locked) { accept.disabled = true; accept.dataset.locked = "1"; }
+  else if (accept.dataset.locked) { accept.disabled = false; delete accept.dataset.locked; }
+  const shut = waiting && !accept.hidden;
+  if (shut) {
+    const extra = /database/.test(status) ? " It changes your database file." : "";
+    put($("guard-status"), left ? `A fix is waiting. VibeGuard is still testing it. The button opens only if the test passes.${extra}`
+      : testing ? `A fix is waiting. VibeGuard is still testing it, longer than usual. The button stays locked until it passes. You can use the prompt instead.${extra}`
+      : untested ? `A fix is waiting. It could not be tested, so it stays locked. Use the prompt instead.${extra}`
+      : `A fix is waiting. It passed its test and is ready to add to your project.${extra} Add it, then open your app and try it.`);
+    put(accept, left ? `Testing your fix, about ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`
+      : testing ? "Still testing, please wait" : untested ? "Locked: not tested" : "Add the fix to my project");
     $("undo").hidden = true;
   }
   // the button stays visible; while a fix is waiting it says why it cannot be pressed
   const fixable = !$("fix").hidden;
-  if (fixable && $("fix").disabled !== ready) $("fix").disabled = ready;
+  if (fixable && $("fix").disabled !== shut) $("fix").disabled = shut;
   const wait = "A fix is already waiting below. Add it first, then press Check again.";
-  if (ready && fixNote.textContent !== wait) fixNote.textContent = wait;
-  else if (!ready && fixNote.textContent === wait) fixNote.textContent = "Press Fix. Then copy one prompt for everything else.";
+  const instead = "The waiting fix has no passed test. Copy the prompt and your AI tool will fix everything.";
+  if (stuck) put(fixNote, instead);
+  else if (shut) { if (fixable) put(fixNote, wait); }
+  else if (fixNote.textContent === wait || fixNote.textContent === instead) put(fixNote, "Press Fix. Then copy one prompt for everything else.");
+  everything = stuck;
+  put(masterButton, stuck ? "Copy one prompt for everything" : "Copy one prompt for the rest");
+  if (stuck) toolPick.hidden = masterButton.hidden = false;
   // only one big button at a time: Fix or Add the fix comes first, the prompt is the lighter one
-  masterButton.className = fixable || ready || shown?.done?.waiting ? "big soft" : "big";
+  masterButton.className = !stuck && (fixable || shut || shown?.done?.waiting) ? "big soft" : "big";
   watcher.takeRecords();
   tidying = false;
 }
