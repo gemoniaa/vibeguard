@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "../../auditor/src/util.js";
 import { fixProject, aiConfig } from "./fix-any.js";
+import { localStatus } from "./local-ai.js";
 
 const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "venv", ".venv", "__pycache__", "vendor"]);
 const hash = (p) => (fs.existsSync(p) ? crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex") : null);
@@ -22,6 +23,13 @@ function list(dir, rel = "", out = []) {
 
 export async function fixFolder({ target, data, config, fetchImpl, log = () => {} }) {
   const src = path.resolve(target);
+  if (config.provider === "ollama") {
+    // the model asked for may not be downloaded yet: use one that is
+    const local = await localStatus(fetchImpl);
+    if (!local.ok) throw new Error(local.message);
+    config = { ...config, model: local.model };
+    log(`STEP Using ${local.model} on your computer`);
+  }
   const work = path.join(data, "folder-work");
   const before = new Map(list(src).map((p) => [p, hash(path.join(src, p))]));
   const result = await fixProject({ target: src, out: work, config, fetchImpl, log });

@@ -54,13 +54,26 @@ function run(cmd, args, { env, cwd, onLine, timeout }) {
   });
 }
 
+// the web server stops a request after 300 seconds, so every step gets only what is left of this
+const BUDGET = 285000;
+
 async function download(repo, token, dir, env) {
   const login = "AUTHORIZATION: basic " + Buffer.from(`x-access-token:${token}`).toString("base64");
   // symlinks stay plain text, so a project cannot point the check at files outside itself
-  const code = await run("git", ["-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", `https://github.com/${repo}.git`, dir], {
-    env: token ? { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: login } : env, timeout: 150000,
-  });
-  if (code !== 0) throw new Problem("Could not download your project. Please try again.", 502);
+  let why = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    why = [];
+    const code = await run("git", ["-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--single-branch", `https://github.com/${repo}.git`, dir], {
+      env: token ? { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.extraheader", GIT_CONFIG_VALUE_0: login } : env, timeout: 60000,
+      onLine: (line) => why.push(line),
+    });
+    if (code === 0) return;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  // for the server log only: the sign-in is never part of git's messages, and is removed anyway
+  console.error(`Download failed: ${why.slice(-5).join(" | ").replaceAll(login, "[hidden]")}`);
+  if (why.some((l) => /authentication failed|could not read username|403|401/i.test(l))) throw new Problem("GitHub did not allow the download. Disconnect GitHub in Settings and connect it again.", 403);
+  throw new Problem("Could not download your project. Please try again.", 502);
 }
 
 /**
@@ -68,6 +81,7 @@ async function download(repo, token, dir, env) {
  * same project and `marks` what they copied prompts for; both come from their own browser.
  */
 export async function check({ repo, token, last, marks = [], onLine }) {
+  const started = Date.now();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
   try {
     const env = toolbox(work);
@@ -79,7 +93,7 @@ export async function check({ repo, token, last, marks = [], onLine }) {
     }
     const out = path.join(work, "findings.json");
     const args = [auditor, "--out", out, "--target", dir, ...(repo ? ["--deps"] : [])];
-    const code = await run(process.execPath, args, { env: { ...env, VG_PROGRESS: "1" }, cwd: work, timeout: 200000, onLine });
+    const code = await run(process.execPath, args, { env: { ...env, VG_PROGRESS: "1" }, cwd: work, timeout: Math.max(20000, BUDGET - (Date.now() - started)), onLine });
     if (code !== 0 || !fs.existsSync(out)) throw new Problem("The check could not finish. Please try again.", 500);
     const report = JSON.parse(fs.readFileSync(out, "utf8"));
     const project = repo || "demo-app";
@@ -113,6 +127,7 @@ const prompts = (left, stack) => Object.fromEntries(Object.keys(ASSISTANTS).map(
 
 /** "Fix my app" on a project: the desktop app's own fixer. It opens a pull request; nothing of theirs is run. */
 export async function fix({ repo, token, jwt, device, keys = {}, emit }) {
+  const started = Date.now(), left = (ms) => Math.max(20000, ms - (Date.now() - started));
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "vg-"));
   try {
     const env = toolbox(work);
@@ -124,8 +139,8 @@ export async function fix({ repo, token, jwt, device, keys = {}, emit }) {
     fs.writeFileSync(path.join(home, "device-id"), device); // accounts in one browser share one limit
     let reason = "";
     const code = await run(process.execPath, [script("patcher/src/secure.js"), "--dir", dir, "--app", ".", "--repo", repo, "--pr"], {
-      cwd: work, timeout: 270000,
-      env: { ...env, ...keys, VG_PROGRESS: "1", VG_DEADLINE: String(Date.now() + 190000), VIBEGUARD_DATA: data, VIBEGUARD_HOME: home, VIBEGUARD_ACCOUNT_TOKEN: jwt, GITHUB_TOKEN: token },
+      cwd: work, timeout: left(BUDGET),
+      env: { ...env, ...keys, VG_PROGRESS: "1", VG_DEADLINE: String(started + 190000), VIBEGUARD_DATA: data, VIBEGUARD_HOME: home, VIBEGUARD_ACCOUNT_TOKEN: jwt, GITHUB_TOKEN: token },
       onLine: (line) => {
         if (/^(PROGRESS|STEP|AI_NOW) /.test(line)) emit({ type: "log", line });
         reason = line.match(/^Stopped: (.+)/)?.[1] || reason;
@@ -133,6 +148,7 @@ export async function fix({ repo, token, jwt, device, keys = {}, emit }) {
         if (pr) emit({ type: "pr", url: pr[1] });
       },
     });
+    if (code !== 0 && Date.now() - started >= BUDGET - 1000) throw new Problem("This project takes too long to fix on the website. Use the desktop app for it.", 504);
     if (code !== 0) throw new Problem(reason || "The AI could not finish the fix. Please try again.", 502);
     const done = JSON.parse(fs.readFileSync(path.join(data, "fix-result.json"), "utf8"));
     emit({ type: "fix-report", text: fs.readFileSync(path.join(data, "fix-report.md"), "utf8") });

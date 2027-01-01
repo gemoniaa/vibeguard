@@ -54,3 +54,18 @@ test("undo keeps a file that was edited after the fix", async (t) => {
   assert.match(o.page(), /mine/);
   assert.ok(lastBackup(o.data, o.app), "the old copy is still saved");
 });
+
+test("endless mode: a model that is not downloaded falls back to one that is, and nothing leaves this computer", async (t) => {
+  const o = setup(t);
+  const used = [], urls = [];
+  const fetchImpl = async (url, init) => {
+    urls.push(String(url));
+    if (String(url).endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "llama3.2:3b" }] }) };
+    used.push(JSON.parse(init.body).model);
+    return { ok: true, json: async () => ({ response: JSON.stringify([{ find: "${name}", replace: "${escapeHtml(name)}" }]) }) };
+  };
+  const r = await fixFolder({ target: o.app, data: o.data, config: { provider: "ollama", model: "qwen2.5-coder:7b" }, fetchImpl });
+  assert.ok(r.changed.includes("a.html"));
+  assert.ok(used.length && used.every((m) => m === "llama3.2:3b"));
+  assert.ok(urls.every((u) => u.startsWith("http://127.0.0.1:11434/")), urls.join());
+});

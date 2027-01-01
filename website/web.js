@@ -276,3 +276,17 @@ window.fetch = async (input, init = {}) => {
   try { return json(await route(init.body ? JSON.parse(init.body) : {}, url)); }
   catch (e) { return json({ error: e.message, suggestions: e.suggestions }, 400); }
 };
+
+// ---------- the desktop app ----------
+// The button appears only when an installer has really been published, so it can never be a dead link.
+realFetch("https://api.github.com/repos/gemoniaa/vibeguard/releases/latest")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((release) => {
+    const file = release?.assets?.find((a) => a.name === "VibeGuard-Setup.exe");
+    const home = document.getElementById("view-home");
+    if (!file || !home) return;
+    const link = Object.assign(document.createElement("a"), { className: "small", textContent: "Download the desktop app for Windows",
+      href: "https://github.com/gemoniaa/vibeguard/releases/latest/download/VibeGuard-Setup.exe" });
+    home.append(link);
+  })
+  .catch(() => {});

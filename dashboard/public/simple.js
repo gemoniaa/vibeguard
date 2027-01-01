@@ -276,12 +276,13 @@ async function showDone(done) {
   $("verdict").textContent = !fixed ? "Nothing was changed automatically" : waiting ? `Fix ready for ${count}` : `VibeGuard fixed ${count}`;
   $("detail").textContent = done.limit ? `${detail} Your free AI limit ran out. Add your own free key, then check again and press Fix my app.` : detail;
   const rest = needsYou(left);
-  showScore([["passed", waiting ? "Ready, not added yet" : "Fixed by VibeGuard", found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
+  showScore([["passed", waiting ? "Ready, not added yet" : "Fixed by VibeGuard", done.names || found.filter((f) => !left.some((l) => l.rule === f.rule && l.file === f.file)).map((f) => `${EXPLAIN[f.rule]?.what || f.title} (${f.file})`)], ["failed", "Needs you and your AI", rest]]);
   score.querySelector("b").textContent = fixed;
   $("fix").hidden = true;
   fixNote.textContent = waiting ? "" : "Now copy one prompt for everything else.";
   toolPick.hidden = masterButton.hidden = !rest.length;
   await renderList(left);
+  if (done.undo) offerUndo(done.undo);
   calm();
 }
 
@@ -533,6 +534,7 @@ async function fixFolderNow() {
   fail(""); show("working");
   startProgress("Fixing your app", "Getting started. Do not edit your files until this finishes.");
   let result = null;
+  const before = found;
   try {
     await job("/api/patch", { ...target, appDir: ".", agent: $("agent").value, model: chosen }, (ev) => {
       if (ev.type === "folder-result") result = ev;
@@ -540,12 +542,17 @@ async function fixFolderNow() {
     if (!result) throw new Error("The fix did not finish. Please try again.");
     await finishProgress();
     await check(target); // show what is true now
+    const key = (x) => `${x.rule}|${x.file}|${x.title}`;
+    const still = found.map(key);
+    const gone = before.filter((x) => { const i = still.indexOf(key(x)); if (i < 0) return true; still.splice(i, 1); return false; });
     const n = result.changed.length;
-    $("detail").textContent += n
-      ? ` Changed ${n} ${n === 1 ? "file" : "files"}: ${result.changed.join(", ")}. Run your app and test it.`
-      : ` No file was changed. ${result.notes[0] || ""}`;
-    moreUsage.hidden = !result.limit;
-    if (result.limit) $("detail").textContent += " Your free AI limit ran out. Fixed files are saved. Add your own free key, then press Fix my app to continue.";
+    const detail = n
+      ? `Changed ${n} ${n === 1 ? "file" : "files"}: ${result.changed.join(", ")}. Run your app and test it.`
+      : "No file was changed. Use the prompt below.";
+    await showDone({ fixed: gone.length, names: gone.map((x) => `${EXPLAIN[x.rule]?.what || x.title} (${x.file})`), left: found, detail, limit: result.limit });
+    // only a used-up free limit is worth a second try: then Fix stays
+    if (result.limit) { $("fix").hidden = false; $("fix").disabled = false; calm(); }
+    await keepScreen();
   } catch (e) { show("results"); fail(e.message); }
 }
 async function undoNow() {
@@ -653,14 +660,17 @@ async function follow(job) {
 async function added(job) {
   stopFollowing();
   remember(null);
-  await showDone({ fixed: job.fixed, left: job.left, detail: "Tested and added to your project." });
+  await showDone({ fixed: job.fixed, left: job.left, detail: "Tested and added to your project.", undo: { repo: job.repo, number: job.number } });
+  await keepScreen();
+}
+
+function offerUndo({ repo, number }) {
   undoFixButton.hidden = false;
   undoFixButton.onclick = async () => {
     if (!confirm("Put your code back to how it was before this fix?")) return;
-    try { await call("/api/undo", { repo: job.repo, number: job.number }); toast("Your code is back."); await check(target, false); }
+    try { await call("/api/undo", { repo, number }); toast("Your code is back."); await check(target, false); }
     catch (e) { fail(e.message); }
   };
-  keepScreen();
 }
 
 async function deploy() {

@@ -14,7 +14,8 @@ const FIX = {
 const SAME = /^(INJ|XSS|SSRF|PATH)-/;
 
 // fetch("/fixed/address") is written by the developer, so no user chooses it
-const FIXED_ADDRESS = /\bfetch\(\s*(["'])(?:(?!\1).)*\1\s*[,)]/;
+// the same is true of fetch(`/api/list?name=${x}`): the start fixes the address to this website
+const FIXED_ADDRESS = /\bfetch\(\s*(?:(["'])(?:(?!\1).)*\1\s*[,)]|`\/[\w-]+[/?])/;
 
 export function parseSemgrep(root, json, existing = []) {
   const seen = new Set(existing.filter((f) => SAME.test(f.rule)).map((f) => `${f.file}:${f.line}`));
