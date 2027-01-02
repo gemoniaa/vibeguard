@@ -1,3 +1,3 @@
 ﻿# Credits
 
-- Front-end design: ANIKA
+- Front-end design: Anika
