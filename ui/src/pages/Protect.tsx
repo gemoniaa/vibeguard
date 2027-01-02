@@ -88,7 +88,7 @@ export default function Protect() {
   const pending = status?.pending;
   return (
     <>
-      <header className="page-head"><div><p className="kicker">Keeps watching</p><h1>Always protect</h1></div></header>
+      <header className="page-head"><h1>Always protect</h1></header>
       <p className="lede">Turn it on once. VibeGuard checks and fixes your project now, then again every time your code changes on GitHub, even when your computer is off.</p>
       {error && <p className="note bad" role="alert">{error}</p>}
       {note && <p className="note" role="status">{note}</p>}

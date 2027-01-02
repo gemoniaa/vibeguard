@@ -16,7 +16,7 @@ export default function History() {
 
   return (
     <>
-      <header className="page-head"><div><p className="kicker">Your checks</p><h1>Past checks</h1></div></header>
+      <header className="page-head"><h1>Past checks</h1></header>
       {error && <div className="empty" role="alert"><p>{error}</p><button type="button" className="btn btn-default" onClick={load}>Try again</button></div>}
       {!scans && !error && <p className="muted" role="status">Loading...</p>}
       {scans && !scans.length && <div className="empty"><h3>No checks yet</h3><p>Your first check shows up here.</p><Link className="btn btn-default" to="/">Check my app</Link></div>}

@@ -10,7 +10,7 @@ const STEPS = [
 export default function Help() {
   return (
     <>
-      <header className="page-head"><div><p className="kicker">How it works</p><h1>Help</h1></div></header>
+      <header className="page-head"><h1>Help</h1></header>
       <section className="panel">
         {STEPS.map(([title, text], i) => <p key={title}><strong>{i + 1}. {title}.</strong> {text}</p>)}
         {isDesktop() && <p><strong>A folder on this computer.</strong> Add a folder, press Fix my app, and use Undo if something looks wrong.</p>}

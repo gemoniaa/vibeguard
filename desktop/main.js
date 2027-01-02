@@ -1,5 +1,5 @@
 // VibeGuard desktop: a window around the existing dashboard. No scanning logic lives here.
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, Tray } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -85,9 +85,10 @@ async function startServer() {
 }
 
 async function open() {
+  nativeTheme.themeSource = "dark"; // so the Windows title bar matches the screens
   const url = await startServer();
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: "VibeGuard", icon, backgroundColor: "#070a0c", autoHideMenuBar: true,
+    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: "VibeGuard", icon, backgroundColor: "#0c0d0b", autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(here, "preload.cjs") }, // spellcheck would download dictionaries
   });
   // the window only ever shows VibeGuard; other links open in the normal browser

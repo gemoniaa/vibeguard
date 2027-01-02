@@ -7,7 +7,7 @@ export default function AiSetup() {
   const [agent, setAgent] = useState<AiChoice['agent']>(aiChoice().agent);
   return (
     <>
-      <header className="page-head"><div><p className="kicker">Who writes the fixes</p><h1>AI setup</h1></div></header>
+      <header className="page-head"><h1>AI setup</h1></header>
       <section className="panel">
         <h2>AI that fixes your code</h2>
         {isDesktop() ? (

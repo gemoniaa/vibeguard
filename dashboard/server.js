@@ -109,14 +109,23 @@ function secure(res) {
 /** What the browser shows after Google or GitHub. Fixed text only, nothing from the address. */
 function signInPage(ok) {
   const [color, mark, title, text] = ok
-    ? ["#34e29b", "&#10003;", "You are signed in", "Close this tab and go back to VibeGuard."]
-    : ["#ff8f8f", "!", "Sign-in did not finish", "Go back to VibeGuard and press the sign-in button again."];
+    ? ["#d2ff3a", '<path d="M5 13l4 4L19 7"/>', "You are signed in", "Close this tab and go back to VibeGuard."]
+    : ["#ff5a4e", '<path d="M12 6v8M12 18h.01"/>', "Sign-in did not finish", "Go back to VibeGuard and press the sign-in button again."];
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VibeGuard</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#08231c;color:#f2fbf7;font:18px/1.5 system-ui,"Segoe UI",sans-serif;text-align:center}
-main{background:#0c352c;border-radius:20px;padding:48px 40px;margin:24px;max-width:420px}
-i{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 20px;border-radius:50%;background:${color};color:#08231c;font:700 38px/1 system-ui;font-style:normal}
-h1{font-size:28px;margin:0 0 8px}p{margin:0;opacity:.85}small{display:block;margin-top:28px;color:#34e29b;font-weight:700;letter-spacing:.04em}</style>
-<main><i aria-hidden="true">${mark}</i><h1>${title}</h1><p>${text}</p><small>VibeGuard</small></main></html>`;
+<style>${headingFont()}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0d0b;color:#efebe0;font:16px/1.6 system-ui,"Segoe UI",sans-serif;text-align:center}
+main{background:#141612;border:1px solid #2c3027;border-radius:6px;padding:44px 48px;margin:24px;max-width:440px}
+svg{width:56px;height:56px;padding:14px;box-sizing:border-box;border-radius:3px;background:${color};fill:none;stroke:#15180a;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+h1{font:400 44px/1.1 "Instrument Serif",Georgia,serif;margin:20px 0 10px}p{margin:0;color:#a2a392}small{display:block;margin-top:32px;padding-top:16px;border-top:1px solid #2c3027;font-size:14px}</style>
+<main><svg viewBox="0 0 24 24" aria-hidden="true">${mark}</svg><h1>${title}</h1><p>${text}</p><small>VibeGuard</small></main></html>`;
+}
+
+// the same heading letters as the app, taken from the built screens when they are there
+function headingFont() {
+  try {
+    const dir = path.join(here, "../ui/dist");
+    const file = fs.readdirSync(dir).find((n) => /^instrument-serif-latin-400-normal-.*\.woff2$/.test(n));
+    return `@font-face{font-family:"Instrument Serif";src:url(data:font/woff2;base64,${fs.readFileSync(path.join(dir, file)).toString("base64")}) format("woff2")}`;
+  } catch { return ""; }
 }
 
 function sendJson(res, code, obj) {
@@ -403,7 +412,7 @@ const server = http.createServer(async (req, res) => {
     try { fromLogin = (await account.finishLogin(url.searchParams.get("code"))).github; } catch { ok = false; }
     // one click is not possible for this person: the next try shows a code instead
     if (/identity|linking/.test(error)) codeOnly = true;
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'" });
     return res.end(signInPage(ok));
   }
   if (url.pathname.startsWith("/api/account")) {

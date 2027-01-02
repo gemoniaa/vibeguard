@@ -100,7 +100,7 @@ export default function Settings({ me, onMe, onSignOut }: { me: Me & { changeAft
   const [saved, setSaved] = useState(false);
   return (
     <>
-      <header className="page-head"><div><p className="kicker">Your account</p><h1>Settings</h1></div></header>
+      <header className="page-head"><h1>Settings</h1></header>
       {me.offline && <p className="note" role="alert">The account server could not be reached.</p>}
       <section className="panel">
         <h2>Account</h2>

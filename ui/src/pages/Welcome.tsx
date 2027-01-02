@@ -35,7 +35,6 @@ export default function Welcome({ onSignedIn }: { onSignedIn(me: Me): void }) {
   return (
     <div className="welcome">
       <div className="welcome-copy">
-        <p className="kicker">VibeGuard</p>
         <h1>You vibe-code it,<br /><em>VibeGuard guards it.</em></h1>
         <p className="lede">Check your app, see what is risky in plain words, and fix it. One account works on every device.</p>
         <label className="check">
