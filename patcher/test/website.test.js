@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { createAccount } from "../../website/account.js";
-import { SCREENS, screen, engine } from "../../website/sync.mjs";
+import { SCREENS, screen, engine, page } from "../../website/sync.mjs";
 import checkApi from "../../website/api/check.js";
 import githubApi from "../../website/api/github.js";
 import fixApi from "../../website/api/fix.js";
@@ -44,8 +44,24 @@ test("website never writes server data as HTML, and sends security headers", () 
   for (const key of ["Content-Security-Policy", "Strict-Transport-Security", "X-Content-Type-Options"]) assert.ok(keys.includes(key), key);
 });
 
-test("website screens are the same as the desktop app's (run: node website/sync.mjs)", () => {
-  for (const name of SCREENS) assert.equal(fs.readFileSync(new URL(`../../website/${name}`, import.meta.url), "utf8"), screen(name), name);
+test("website screens are complete (run: npm run build:web)", () => {
+  const at = (name) => new URL(`../../website/${name}`, import.meta.url);
+  const html = fs.readFileSync(at("index.html"), "utf8");
+  if (!html.includes('id="root"')) { // the earlier screens are copies of the desktop app's
+    for (const name of SCREENS) assert.equal(fs.readFileSync(at(name), "utf8"), screen(name), name);
+    return;
+  }
+  const files = [...html.matchAll(/(?:src|href)="\.\/(app\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(files.length >= 2, "script and styles");
+  for (const name of files) assert.ok(fs.existsSync(at(name)), name);
+  assert.ok(html.indexOf("./web.js") < html.indexOf("./app/index"), "web.js loads first");
+});
+
+test("the new page keeps its files in app/ and loads web.js before the app", () => {
+  const out = page('<link rel="icon" href="./favicon.svg" />\n<script type="module" crossorigin src="./index-a.js"></script>\n<link rel="stylesheet" crossorigin href="./index-a.css">');
+  assert.match(out, /href="\.\/app\/favicon\.svg"/);
+  assert.match(out, /href="\.\/app\/index-a\.css"/);
+  assert.ok(out.indexOf('src="./web.js"') < out.indexOf('src="./app/index-a.js"'));
 });
 
 test("website check engine is the same as the desktop app's (run: node website/sync.mjs)", () => {

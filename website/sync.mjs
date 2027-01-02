@@ -1,5 +1,6 @@
-// Copies the desktop app's screens here, so both look and read the same. Run after changing them:
-//   node website/sync.mjs
+// Puts the desktop app's screens and check engine here, so both look and work the same.
+//   npm run build:web        builds the screens (ui/) and copies everything
+//   node website/sync.mjs --old   goes back to the earlier screens
 import fs from "node:fs";
 
 export const SCREENS = ["index.html", "simple.css", "simple.js", "friendly.js", "guard.js", "explain.js", "legal.js", "verdict.js", "checklist.js", "hardening.js", "howto.js"];
@@ -25,13 +26,36 @@ export function screen(name) {
   return text.replace(app, `<script type="module" src="web.js"></script>\n  ${app}`);
 }
 
+/** The built page, made ready for the website: files live in app/, and web.js loads before the app. */
+export function page(html) {
+  const app = '<script type="module" crossorigin';
+  if (!html.includes(app)) throw new Error("The built page has changed: app script not found");
+  return html.replace(/(src|href)="\.\//g, '$1="./app/').replace(app, `<script type="module" src="./web.js"></script>\n    ${app}`);
+}
+
+function screens(old) {
+  const here = (name) => new URL(name, import.meta.url);
+  if (old) {
+    fs.rmSync(here("app"), { recursive: true, force: true });
+    for (const name of SCREENS) fs.writeFileSync(here(name), screen(name));
+    return "the earlier screens";
+  }
+  const dist = new URL("ui/dist/", root);
+  if (!fs.existsSync(new URL("index.html", dist))) throw new Error("Build the screens first: npm run build:web");
+  fs.rmSync(here("app"), { recursive: true, force: true });
+  fs.cpSync(dist, here("app"), { recursive: true, filter: (from) => !from.endsWith("index.html") });
+  for (const name of SCREENS) fs.rmSync(here(name), { force: true });
+  fs.writeFileSync(here("index.html"), page(fs.readFileSync(new URL("index.html", dist), "utf8")));
+  return "the new screens";
+}
+
 if (process.argv[1]?.endsWith("sync.mjs")) {
-  for (const name of SCREENS) fs.writeFileSync(new URL(name, import.meta.url), screen(name));
+  const copied = screens(process.argv.includes("--old"));
   fs.rmSync(new URL("engine", import.meta.url), { recursive: true, force: true });
   for (const name of engine()) {
     const to = new URL(`engine/${name}`, import.meta.url);
     fs.mkdirSync(new URL(".", to), { recursive: true });
     fs.copyFileSync(new URL(name, root), to);
   }
-  console.log(`Copied ${SCREENS.length} screen files and the check engine to website/`);
+  console.log(`Copied ${copied} and the check engine to website/`);
 }

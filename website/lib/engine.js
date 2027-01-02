@@ -152,7 +152,7 @@ export async function fix({ repo, token, jwt, device, keys = {}, emit }) {
     if (code !== 0) throw new Problem(reason || "The AI could not finish the fix. Please try again.", 502);
     const done = JSON.parse(fs.readFileSync(path.join(data, "fix-result.json"), "utf8"));
     emit({ type: "fix-report", text: fs.readFileSync(path.join(data, "fix-report.md"), "utf8") });
-    emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })), prompts: prompts(done.left, done.stack) });
+    emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, notes: done.notes || [], left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })), prompts: prompts(done.left, done.stack) });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

@@ -7,6 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "preinstaller": "npm --prefix ../ui ci && npm --prefix ../ui run build",
     "installer": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
@@ -27,6 +28,10 @@
       "output": "release"
     },
     "extraResources": [
+      {
+        "from": "../ui/dist",
+        "to": "engine/ui/dist"
+      },
       {
         "from": "../dashboard",
         "to": "engine/dashboard",

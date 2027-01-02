@@ -73,7 +73,9 @@ function separate(me) {
 }
 const resultFile = path.join(dataDir, "fix-result.json");
 let lastLeft = { findings: [], stack: [] }; // what the last fix could not do
-const pub = path.join(here, "public");
+// The new screens (folder ui/) are used once built. VIBEGUARD_UI=old goes back to the earlier ones.
+const newUi = path.join(here, "../ui/dist");
+const pub = process.env.VIBEGUARD_UI !== "old" && fs.existsSync(path.join(newUi, "index.html")) ? newUi : path.join(here, "public");
 const auditorIndex = path.join(repoRoot, "auditor/src/index.js");
 const patcherDir = path.join(repoRoot, "patcher");
 // Projects are downloaded to the temp folder: inside OneDrive, Windows often refuses to delete old copies.
@@ -89,7 +91,7 @@ const CATEGORIES = [
   { id: "rate-limit-ddos", label: "Rate Limit / DDoS" },
   { id: "anti-phishing-hygiene", label: "Anti-Phishing / DNS Hygiene" },
 ];
-const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff": "font/woff", ".woff2": "font/woff2" };
 const RE_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 const RE_DOMAIN = /^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,}$/;
 
@@ -342,7 +344,7 @@ async function fixRepoJob(o, emit) {
   emit({ type: "fix-report", text: fs.readFileSync(report, "utf8") });
   const done = readJson(resultFile);
   lastLeft = { findings: done.left, stack: done.stack };
-  emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })) });
+  emit({ type: "fix-result", fixed: done.fixed, limit: done.limit, notes: done.notes || [], left: done.left.map(({ rule, severity, title, file, line }) => ({ rule, severity, title, file, line })) });
 }
 
 function listPatches() {

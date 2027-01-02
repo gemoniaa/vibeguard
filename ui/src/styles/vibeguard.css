@@ -1,0 +1,46 @@
+/* Additions to the design for screens it did not have. */
+.standalone.narrow { max-width: 640px; margin: 0 auto; }
+.name-state { min-height: 1.4em; margin: 0; }
+.name-state.wait { color: var(--medium); }
+.name-state.free { color: var(--pass); }
+.name-state.no { color: var(--critical); }
+.field input { min-height: 38px; padding: 0 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); font: inherit; }
+.sidebar nav { margin-top: 14px; }
+.sidebar .made { margin-top: 24px; padding: 0 12px; font-size: 12px; }
+.note.bad { border-left-color: var(--critical); }
+.panel h2 { margin-bottom: 8px; }
+.panel select, .inline select { min-height: 36px; max-width: 100%; padding: 0 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); font: inherit; }
+.inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn.big { min-height: 48px; padding: 0 28px; font-size: 16px; }
+.row.center { flex-direction: row; justify-content: center; }
+.code { font-size: 20px; letter-spacing: 0.1em; }
+.working, .verdict { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.working > canvas { align-self: center; color: var(--flare-ink); }
+.activity { max-height: 220px; overflow: auto; text-align: left; font-size: 12px; color: var(--muted); }
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile { border: 1px solid var(--line); border-radius: var(--r2); padding: 14px; display: flex; flex-direction: column; }
+.tile b { font: 400 44px var(--serif); }
+.tile.good b { color: var(--pass); }
+.tile.bad b { color: var(--critical); }
+.why-not { text-align: left; border: 1px solid var(--line); border-left: 2px solid var(--medium); padding: 10px 14px; }
+.finding { border-top: 1px solid var(--line); padding: 8px 0; }
+.level { font: 500 10px var(--mono); text-transform: uppercase; margin-right: 6px; }
+.level-CRITICAL { color: var(--critical); }
+.level-HIGH { color: var(--high); }
+.level-MEDIUM { color: var(--medium); }
+.level-LOW { color: var(--low); }
+summary { cursor: pointer; }
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 56px minmax(0, 1fr); }
+  .sidebar a span, .brand span, .sidebar .made { display: none; }
+  .page { padding: 16px; }
+  .score { grid-template-columns: 1fr; }
+}
+.panel-head h2 { margin-bottom: 0; overflow-wrap: anywhere; }
+.diff { max-height: 220px; overflow: auto; font-size: 12px; background: var(--raised); padding: 10px; border-radius: var(--r1); }
+.pass-mark { color: var(--pass); margin-right: 6px; }
+.empty .btn { margin-top: 12px; }
+.panel form .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; max-width: 420px; }
+.field input { min-height: 36px; padding: 0 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); font: inherit; }
+.danger-zone { border-color: color-mix(in srgb, var(--critical) 40%, var(--line)); }
+.get-app { margin-top: 12px; }
