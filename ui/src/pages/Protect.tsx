@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ask } from '../api';
+import PhoneSoon from '../components/PhoneSoon';
 import { friendly } from '../../../dashboard/public/friendly.js';
 import type { GithubState } from '../types';
 
@@ -154,6 +155,7 @@ export default function Protect() {
           </section>
         </>
       )}
+      <PhoneSoon />
     </>
   );
 }

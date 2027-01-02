@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Radar, History, ShieldCheck, Cpu, Settings, LifeBuoy } from 'lucide-react';
+import { Radar, History, ShieldCheck, Cpu, Settings, LifeBuoy, Infinity as Endless } from 'lucide-react';
 import { Mark } from '../components/Mark';
 
 export const NAV = [
   ['/', 'Check my app', Radar], ['/always-protect', 'Always protect', ShieldCheck], ['/history', 'Past checks', History],
+  ['/endless', 'Endless mode', Endless],
   ['/ai', 'AI setup', Cpu], ['/settings', 'Settings', Settings], ['/help', 'Help', LifeBuoy],
 ] as const;
 

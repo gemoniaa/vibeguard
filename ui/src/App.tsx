@@ -8,6 +8,7 @@ import Welcome from './pages/Welcome';
 import Username from './pages/Username';
 import AiSetup from './pages/AiSetup';
 import Help from './pages/Help';
+import Endless from './pages/Endless';
 import Settings from './pages/Settings';
 import Check from './pages/Check';
 import History from './pages/History';
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="/history" element={<History />} />
           <Route path="/ai" element={<AiSetup />} />
           <Route path="/help" element={<Help />} />
+          <Route path="/endless" element={<Endless />} />
           <Route path="*" element={<Check name={name} />} />
         </Route>
       </Routes>

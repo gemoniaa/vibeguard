@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PhoneSoon from '../components/PhoneSoon';
 import { Link } from 'react-router-dom';
 import { ask } from '../api';
 import { check, fix, fixable, name, startOver, stopTest, undoAdded, undoFolder, useCheck } from '../check';
@@ -90,7 +91,7 @@ export default function Results() {
             <ul>{why.map((line) => <li key={line}>{line}</li>)}</ul>
           </div>
         )}
-        {waiting?.status === 'testing' && <Clock since={waiting.since} />}
+        {waiting?.status === 'testing' && <><Clock since={waiting.since} /><PhoneSoon /></>}
         {waiting?.status === 'ready' && <p role="status">Tested and ready.{waiting.database && ' It also edits your database file, which Undo cannot take back.'}</p>}
         {done?.limit && <p className="note" role="status">The free AI limit is used up for now. Add your own free key to continue. <Link to="/ai">Improve usage</Link></p>}
         <div className="row center">
